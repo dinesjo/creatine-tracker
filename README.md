@@ -119,6 +119,49 @@ Deployment notes:
 - Cache Vite's hashed assets as immutable, but let `index.html` revalidate so new deployments become visible.
 - Verify the production URL on both desktop and a real mobile device; WebGL and reduced graphics capability can differ from local development.
 
+## Container image and GHCR
+
+The production container builds the Vite application with Node 22, then serves only `dist/` from an unprivileged Nginx runtime on port `8080`. It includes:
+
+- `/healthz` for container and deployment health checks;
+- SPA fallback for application routes;
+- immutable one-year caching for hashed `/assets/` files;
+- revalidation for `index.html` and other non-hashed paths;
+- an image-level health check; and
+- no Node.js runtime, source tree, or application secrets in the final image.
+
+Build and exercise the same image locally:
+
+```bash
+docker build --pull -t creatine-core:local .
+docker run --detach --rm \
+  --name creatine-core \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  -p 127.0.0.1:8080:8080 \
+  creatine-core:local
+curl --fail http://127.0.0.1:8080/healthz
+docker stop creatine-core
+```
+
+The `Publish container` GitHub Actions workflow runs the tests and production build before publishing the Linux AMD64 image to:
+
+```text
+ghcr.io/dinesjo/creatine-tracker
+```
+
+Every successful `main` build publishes three tags:
+
+- `latest`
+- `main`
+- `sha-<full 40-character commit SHA>`
+
+The full SHA tag is intentional: the deployment webhook resolves `workflow_run.head_sha` to that exact tag before pinning the image digest. For a manual deployment, prefer the immutable digest printed in the workflow summary over a mutable tag.
+
+The workflow authenticates with its repository-scoped `GITHUB_TOKEN` and requires no custom publishing secret. If the GHCR package is private, the runtime server still needs its own registry credential with package read access; the workflow token is not a server credential.
+
 ## Current non-goals
 
 - Measuring a person's actual muscle-creatine concentration or diagnosing saturation.
