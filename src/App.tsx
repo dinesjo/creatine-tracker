@@ -406,6 +406,9 @@ function App() {
   const protocolProgress = Math.round(estimate.fillFraction * 100)
   const previewProtocolProgress = Math.round(previewEstimate.fillFraction * 100)
   const previewProgressDelta = Math.max(0, previewProtocolProgress - protocolProgress)
+  const previewSliderProgress = previewSliderMax > 0
+    ? Math.min(100, Math.max(0, (previewDoseG / previewSliderMax) * 100))
+    : 0
   const currentReferenceConcentration = Math.round(
     estimate.referenceConcentrationMmolPerKgDry,
   )
@@ -615,6 +618,9 @@ function App() {
                       max={previewSliderMax}
                       step="0.5"
                       value={previewDoseG}
+                      style={{
+                        '--preview-slider-progress': `${previewSliderProgress}%`,
+                      } as CSSProperties}
                       onChange={(event) => choosePreviewDose(Number(event.target.value))}
                     />
                   </label>

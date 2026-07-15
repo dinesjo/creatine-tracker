@@ -47,6 +47,12 @@ type PulseAnimation = {
   paths: BeadPath[]
 }
 
+type PointerCaptureTarget = {
+  hasPointerCapture: (pointerId: number) => boolean
+  setPointerCapture: (pointerId: number) => void
+  releasePointerCapture: (pointerId: number) => void
+}
+
 type MuscleFiber = {
   baseY: number
   baseZ: number
@@ -1184,13 +1190,14 @@ function Specimen(props: CreatineSceneProps) {
     hovered: false,
     dragging: false,
     pointerId: -1,
+    captureTarget: null as PointerCaptureTarget | null,
     lastX: 0,
     lastY: 0,
   })
   const muscleFibers = useMemo(createMuscleFibers, [])
   const sheathGeometry = useMemo(createCutawaySheathGeometry, [])
   const rimGeometry = useMemo(createCutRimsGeometry, [])
-  const { gl, invalidate, size } = useThree()
+  const { events, gl, invalidate, size } = useThree()
 
   useEffect(
     () => () => {
@@ -1204,17 +1211,28 @@ function Specimen(props: CreatineSceneProps) {
     gl.domElement.style.cursor = cursor
   }, [gl])
 
-  const finishDrag = useCallback((pointerId?: number) => {
+  const finishDrag = useCallback((pointerId?: number, refreshHover = false) => {
     if (pointerId !== undefined && interaction.current.pointerId !== pointerId) return
     const activePointerId = interaction.current.pointerId
+    const captureTarget = interaction.current.captureTarget
     interaction.current.dragging = false
     interaction.current.pointerId = -1
+    interaction.current.captureTarget = null
     setCursor(interaction.current.hovered ? 'grab' : 'auto')
-    if (activePointerId >= 0 && gl.domElement.hasPointerCapture(activePointerId)) {
-      gl.domElement.releasePointerCapture(activePointerId)
+    if (activePointerId >= 0) {
+      try {
+        if (captureTarget?.hasPointerCapture(activePointerId)) {
+          captureTarget.releasePointerCapture(activePointerId)
+        } else if (gl.domElement.hasPointerCapture(activePointerId)) {
+          gl.domElement.releasePointerCapture(activePointerId)
+        }
+      } catch {
+        // Pointer capture can already be gone after a browser-level cancel.
+      }
     }
+    if (refreshHover) events.update?.()
     invalidate()
-  }, [gl, invalidate, setCursor])
+  }, [events, gl, invalidate, setCursor])
 
   useEffect(() => {
     const handlePointerEnd = (event: PointerEvent) => {
@@ -1229,10 +1247,12 @@ function Specimen(props: CreatineSceneProps) {
     window.addEventListener('pointerup', handlePointerEnd)
     window.addEventListener('pointercancel', handlePointerEnd)
     window.addEventListener('blur', handleWindowBlur)
+    gl.domElement.addEventListener('lostpointercapture', handlePointerEnd)
     return () => {
       window.removeEventListener('pointerup', handlePointerEnd)
       window.removeEventListener('pointercancel', handlePointerEnd)
       window.removeEventListener('blur', handleWindowBlur)
+      gl.domElement.removeEventListener('lostpointercapture', handlePointerEnd)
       gl.domElement.style.cursor = ''
     }
   }, [finishDrag, gl])
@@ -1255,16 +1275,33 @@ function Specimen(props: CreatineSceneProps) {
   function handlePointerDown(event: ThreeEvent<PointerEvent>) {
     event.stopPropagation()
     const nativeEvent = event.nativeEvent
+    if (
+      !nativeEvent.isPrimary ||
+      nativeEvent.button !== 0 ||
+      (interaction.current.dragging &&
+        interaction.current.pointerId !== nativeEvent.pointerId)
+    ) {
+      return
+    }
+    const captureTarget = event.target as unknown as PointerCaptureTarget
     interaction.current.dragging = true
     interaction.current.hovered = true
     interaction.current.pointerId = nativeEvent.pointerId
+    interaction.current.captureTarget = captureTarget
     interaction.current.lastX = nativeEvent.clientX
     interaction.current.lastY = nativeEvent.clientY
     setCursor('grabbing')
     try {
-      gl.domElement.setPointerCapture(nativeEvent.pointerId)
+      // R3F tracks captured 3D targets separately from the browser canvas.
+      // Using its event target keeps move events flowing after the ray leaves
+      // the specimen's invisible hit box.
+      captureTarget.setPointerCapture(nativeEvent.pointerId)
     } catch {
-      // Window-level pointer handlers still terminate dragging in embedded browsers.
+      try {
+        gl.domElement.setPointerCapture(nativeEvent.pointerId)
+      } catch {
+        // Window-level pointer handlers still terminate dragging in embedded browsers.
+      }
     }
     invalidate()
   }
@@ -1416,7 +1453,7 @@ function Specimen(props: CreatineSceneProps) {
         onPointerMove={handlePointerMove}
         onPointerUp={(event) => {
           event.stopPropagation()
-          finishDrag(event.nativeEvent.pointerId)
+          finishDrag(event.nativeEvent.pointerId, true)
         }}
       >
         <boxGeometry args={[5.65, 2.15, 1.9]} />
