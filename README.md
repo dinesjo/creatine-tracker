@@ -1,0 +1,135 @@
+# Creatine Core
+
+Creatine Core is a local-first React and Three.js tracker for logging creatine in grams and exploring an evidence-bounded estimate of muscle-creatine saturation over time.
+
+The 3D fascicle is a visual model, not a scan or measurement. It represents a population-reference concentration range and the progress implied by logged supplementation protocols. It cannot determine how much creatine a particular person has retained in muscle.
+
+## What the prototype does
+
+- Logs gram-only doses against local calendar dates, including backdated entries.
+- Keeps the dose controls beside an interactive Three.js muscle-fascicle cutaway.
+- Previews the modeled effect before saving a dose.
+- Separates the normal unsupplemented reference from the supplement-associated top-up.
+- Recomputes maintenance and washout from the dated history when the app is reopened.
+- Stores the profile and log only in the current browser.
+
+On first use, the prototype starts with the original scenario for this project: a `25 g` entry on the previous local day, a `5 g/day` routine target, and a `75 kg` example weight. Update those values before treating the display as your own history.
+
+## Run locally
+
+Requirements:
+
+- Node.js `20.19+` or `22.12+`
+- npm (the committed `package-lock.json` is the reproducible dependency source)
+- A modern browser with WebGL enabled
+
+```bash
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite.
+
+Available scripts:
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server. |
+| `npm run typecheck` | Type-check the application and Vite config. |
+| `npm test` | Run the Vitest suite once. |
+| `npm run test:watch` | Run Vitest in watch mode. |
+| `npm run build` | Type-check and create the production build in `dist/`. |
+| `npm run preview` | Preview `dist/` locally; this is not a production server. |
+
+Before deployment, run the quality checks separately so a failure is easy to identify:
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm run preview
+```
+
+## What the estimator means
+
+The model tracks a normalized **supplement-associated top-up**, from `0` to `100%`. The whole central reference contains `160` symbolic sites:
+
+- `120` sites represent a typical unsupplemented population reference (`120 mmol/kg` dry muscle).
+- Up to `40` additional sites represent the modeled top-up to an upper reference (`160 mmol/kg` dry muscle).
+- Returning to baseline means `120 / 160` sites remain; it does not mean the body contains no creatine.
+
+The implementation converts date-level dose logs into progress with these deliberately simple rules. Maintenance loss is finalized only after a date has ended, so an untouched current day is not treated as missed at midnight; qualifying logged doses can raise or maintain the estimate immediately.
+
+| Daily total | Model behavior |
+| --- | --- |
+| Below `2 g` | Applies part or all of one linear washout step after the date is complete. |
+| `2 g` to below `3 g` | Holds the current estimate. |
+| `3–5 g` | Adds one routine step, calibrated to 28 days. |
+| Above `5 g` | Interpolates toward a weight-based loading step, capped at one sixth of the top-up per day. |
+
+The loading reference is `0.3 g/kg/day` for six days. The center washout estimate is 35 completed days, with 28–42 days shown as the evidence-bounded range. Values are clamped between the unsupplemented and upper references.
+
+Profile fields have intentionally limited effects:
+
+- Body weight changes the loading-style reference; it does not change the `3–5 g/day` routine step.
+- The current profile is male-only, but sex is not used as a dose multiplier.
+- Age is stored as context and does not change the equation.
+- Optional skeletal muscle mass enables a rough gram-scale pool display. It uses `4.3 g/kg` wet muscle as a population assumption, not a personal measurement.
+
+Diet, training, starting stores, muscle-fiber composition, timing within a day, absorption, kidney function, and individual response are not modeled.
+
+## Evidence and uncertainty
+
+The protocol anchors are supported; the smooth daily animation between those anchors is not a validated pharmacokinetic model.
+
+- The [NIH Office of Dietary Supplements](https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/) describes a typical adult protocol of `20 g/day` for 5–7 days followed by `3–5 g/day`, or about `3–6 g/day` for 3–4 weeks without loading.
+- The [Australian Institute of Sport](https://www.ausport.gov.au/ais/nutrition/supplements/group_a/performance-supplements2/creatine/how-and-when-do-i-use-it) similarly describes `0.3 g/kg/day` loading and `3–5 g/day` maintenance, with routine-only saturation taking about four weeks.
+- In the small male trial by [Hultman et al.](https://pubmed.ncbi.nlm.nih.gov/8828669/), `20 g/day` for six days raised muscle total creatine by about 20%; `2 g/day` then maintained that elevation for 30 days, while `3 g/day` produced a similar increase over 28 days.
+- The Hultman washout group was biopsied at days 0, 7, 21, and 35—not every day. Its stores returned to the presupplementation level roughly 30 days after loading stopped. The [ISSN position stand](https://doi.org/10.1186/s12970-017-0173-z) summarizes return to baseline as generally taking 4–6 weeks.
+
+Consequently, the app's exact `2 g` maintenance floor is a modeling anchor from one small study, not a general dosing recommendation. Public guidance more commonly uses `3–5 g/day`. Likewise, the straight-line 35-day washout is an interpolation: the cited evidence does **not** establish a precise loss after one, two, or three missed days.
+
+The rough gram-scale muscle view also has meaningful uncertainty. A review of the [D3-creatine dilution method](https://pmc.ncbi.nlm.nih.gov/articles/PMC9745476/) reports that muscle creatine varies by muscle, fiber type, age, activity, and diet, so `4.3 g/kg` should only be treated as a population-scale assumption.
+
+Creatine monohydrate is the most studied form. This app is educational and is not medical advice. People who are under 18, pregnant, managing a medical condition, taking medication, or interpreting creatinine-based laboratory results should discuss supplementation with a qualified clinician.
+
+## Data and privacy
+
+There is no account, API, analytics integration, or cloud database in this version. Profile and dose history are saved as a versioned object under `creatine-tracker:state` in browser `localStorage`.
+
+That means:
+
+- Data stays on the current browser origin and is not synchronized between browsers or devices.
+- Clearing site data, using a private window, or changing to a different domain can make the history unavailable.
+- If browser storage is blocked or full, the app continues in memory for that tab and warns that changes will not survive a reload.
+- If saved data is corrupt, invalid, or from an unsupported future version, the app preserves that raw value and pauses persistence instead of silently overwriting it. Replacing it requires explicit confirmation in the recovery notice.
+- There is currently no export, import, account recovery, or backup feature.
+- A hosting provider can still receive ordinary web-request metadata when serving the static files; it does not receive the tracker state from this application code.
+
+## Static deployment
+
+This is a client-only Vite application and needs no runtime server, secrets, or environment variables. Build it with `npm run build` and publish the generated `dist/` directory to a static host. The official [Vite static-deployment guide](https://vite.dev/guide/static-deploy.html) covers GitHub Pages, Cloudflare Pages, Netlify, Vercel, and other hosts.
+
+Deployment notes:
+
+- The current Vite base path is `/`, which is correct for a domain root or custom domain.
+- For a repository subpath such as `https://name.github.io/creatine-tracker/`, set Vite's `base` to `/creatine-tracker/` before building.
+- Do not use `vite preview` as the production server.
+- Serve over HTTPS so browser storage and application delivery share a stable secure origin.
+- Cache Vite's hashed assets as immutable, but let `index.html` revalidate so new deployments become visible.
+- Verify the production URL on both desktop and a real mobile device; WebGL and reduced graphics capability can differ from local development.
+
+## Current non-goals
+
+- Measuring a person's actual muscle-creatine concentration or diagnosing saturation.
+- Recommending an individualized medical dose.
+- Modeling hour-by-hour absorption or guaranteeing a precise missed-day decline.
+- Cloud sync, notifications, accounts, social features, or clinician dashboards.
+- Supporting arbitrary supplements, non-gram units, or multi-ingredient products.
+- Treating the procedural anatomy or site count as microscopic anatomy.
+
+## Technology
+
+React 19, TypeScript, Three.js, React Three Fiber, Vite, and Vitest.
+
+No license has been selected yet.
