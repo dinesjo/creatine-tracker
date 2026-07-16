@@ -424,6 +424,10 @@ function App() {
     0,
     currentReferenceConcentration - baselineSymbolicUnits,
   )
+  const remainingReferenceUnits = Math.max(
+    0,
+    CREATINE_MODEL.upperConcentrationMmolPerKgDry - previewReferenceConcentration,
+  )
   const previewConcentrationDelta = Math.max(
     0,
     previewEstimate.referenceConcentrationMmolPerKgDry -
@@ -528,44 +532,11 @@ function App() {
                 </Suspense>
               </div>
 
-              <output
-                className="particle-callout"
-                id="symbolic-unit-output"
-                role="status"
-                aria-atomic="true"
-                aria-live="polite"
-              >
-                <span className="sr-only">
-                  {previewReferenceConcentration} of 160 symbolic concentration units shown:
-                  {' '}{baselineSymbolicUnits} baseline, {modeledTopUpUnits} modeled top-up
-                  {previewSiteDelta > 0
-                    ? `, and ${previewSiteDelta} ringed dose-preview ${previewSiteDelta === 1 ? 'unit' : 'units'}`
-                    : hasVisibleDosePreview
-                      ? ', with the preview change below one full unit at this scale'
-                      : ''}.
-                </span>
-                <span className="particle-callout-kicker" aria-hidden="true">Symbolic muscle-store units</span>
-                <strong aria-hidden="true">
-                  {previewReferenceConcentration}
-                  <small> / 160 shown</small>
-                </strong>
-                <span
-                  className={previewSiteDelta > 0 ? 'is-previewing' : undefined}
-                  aria-hidden="true"
-                >
-                  {baselineSymbolicUnits} baseline · {modeledTopUpUnits} modeled top-up
-                  {previewSiteDelta > 0
-                    ? ` · ${previewSiteDelta} ringed ${previewSiteDelta === 1 ? 'preview' : 'previews'}`
-                    : hasVisibleDosePreview
-                      ? ' · preview below 1 unit'
-                      : ''}
-                </span>
-              </output>
-
               <div className="simulation-hud">
                 <div>
-                  <span className="hud-label">Modeled muscle creatine</span>
-                  <strong>{currentReferenceConcentration}<small> / 160 mmol/kg dry muscle</small></strong>
+                  <span className="hud-label">Protocol-model total creatine</span>
+                  <strong>≈{currentReferenceConcentration}<small> mmol/kg dry muscle</small></strong>
+                  <span className="hud-reference-range">Reference anchors: 120 → 160</span>
                   {hasMusclePoolScale && (
                     <span className="hud-pool-scale">
                       Pool scale: ~{roundToNearestFive(estimate.referenceMusclePoolCurrentG!)} / ~{roundToNearestFive(estimate.referenceMusclePoolUpperG!)} g
@@ -575,13 +546,48 @@ function App() {
                 <span className="drag-hint">Drag the fascicle to inspect</span>
               </div>
 
-              <div className="scene-legend" role="group" aria-label="Symbolic concentration unit legend">
-                <strong className="legend-label">Symbolic unit key</strong>
-                <span><i className="legend-dot is-baseline" />Baseline</span>
-                <span><i className="legend-dot is-logged" />Top-up</span>
-                {previewSiteDelta > 0 && <span><i className="legend-dot is-preview" />Preview ring</span>}
-                <span><i className="legend-dot is-empty" />Unfilled</span>
-              </div>
+              <section className="scene-summary" aria-labelledby="scene-summary-heading">
+                <div className="scene-summary-reading">
+                  <span className="scene-summary-kicker" id="scene-summary-heading">
+                    Fascicle cutaway
+                  </span>
+                  <output
+                    id="symbolic-unit-output"
+                    aria-live="off"
+                    aria-label={`${previewReferenceConcentration} millimoles per kilogram dry muscle on the app's symbolic reference scale`}
+                  >
+                    <strong>{previewReferenceConcentration}</strong>
+                    <span>mmol/kg dry muscle</span>
+                  </output>
+                  <small>Schematic concentration map · not to scale</small>
+                </div>
+
+                <div className="scene-legend" role="list" aria-label="Reference-scale composition">
+                  <span className="legend-item" role="listitem">
+                    <i className="legend-dot is-baseline" aria-hidden="true" />
+                    <span>Reference start</span>
+                    <strong>{baselineSymbolicUnits}</strong>
+                  </span>
+                  <span className="legend-item" role="listitem">
+                    <i className="legend-dot is-logged" aria-hidden="true" />
+                    <span>Modeled increase</span>
+                    <strong>{modeledTopUpUnits}</strong>
+                  </span>
+                  <span
+                    className={`legend-item is-preview${hasVisibleDosePreview ? '' : ' is-inactive'}`}
+                    role="listitem"
+                  >
+                    <i className="legend-dot is-preview" aria-hidden="true" />
+                    <span>Dose preview</span>
+                    <strong>{previewSiteDelta > 0 ? previewSiteDelta : hasVisibleDosePreview ? '<1' : 0}</strong>
+                  </span>
+                  <span className="legend-item" role="listitem">
+                    <i className="legend-dot is-empty" aria-hidden="true" />
+                    <span>To upper anchor</span>
+                    <strong>{remainingReferenceUnits}</strong>
+                  </span>
+                </div>
+              </section>
 
               <form
                 className="simulation-dock"
@@ -640,7 +646,7 @@ function App() {
                 </div>
 
                 <div className="dock-control-row">
-                  <div className="quick-dose-group" aria-label="Dose presets">
+                  <div className="quick-dose-group" role="group" aria-label="Dose presets">
                     {[3, 5].map((grams) => (
                       <button
                         className="dose-preset"
@@ -663,7 +669,8 @@ function App() {
                       max={previewSliderMax}
                       step="0.5"
                       value={previewDoseG}
-                      aria-describedby="symbolic-unit-output"
+                      aria-valuetext={`${formatOneDecimal(previewDoseG)} grams`}
+                      aria-describedby="preview-dose-help"
                       style={{
                         '--preview-slider-progress': `${previewSliderProgress}%`,
                       } as CSSProperties}
@@ -682,7 +689,7 @@ function App() {
                 </div>
 
                 <div className="dock-result-row">
-                  <span>
+                  <span id="preview-dose-help">
                     {justLoggedQuickDose ? (
                       <>Central reference: <strong>{currentReferenceConcentration} / 160 mmol/kg</strong>.</>
                     ) : isSaturationMaintenancePreview ? (
