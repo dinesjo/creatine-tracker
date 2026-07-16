@@ -526,43 +526,50 @@ function App() {
             </h1>
 
             <div className="scene-frame is-interactive">
-              <div className="scene-canvas-slot">
-                <Suspense
-                  fallback={(
-                    <div className="scene-fallback" aria-hidden="true">
-                      <div className="fallback-fascicle">
-                        <div className="fallback-striations" />
-                        <div className="fallback-loading-sites" />
-                        <div className="fallback-cutaway" />
+              <div className="scene-viewport">
+                <div className="scene-canvas-slot">
+                  <Suspense
+                    fallback={(
+                      <div className="scene-fallback" aria-hidden="true">
+                        <div className="fallback-fascicle">
+                          <div className="fallback-striations" />
+                          <div className="fallback-loading-sites" />
+                          <div className="fallback-cutaway" />
+                        </div>
+                        <span className="fallback-status">Loading 3D unit map</span>
                       </div>
-                    </div>
-                  )}
-                >
-                  <CreatineScene
-                    currentSaturationPercent={estimate.referenceScalePercent}
-                    previewSaturationPercent={previewEstimate.referenceScalePercent}
-                    baselinePercent={CREATINE_MODEL.centralBaselineSaturationPercent}
-                    pulseKey={pulseKey}
-                    reducedMotion={reducedMotion}
-                  />
-                </Suspense>
-              </div>
-
-              <div className="simulation-hud">
-                <div>
-                  <span className="hud-label">Protocol-model total creatine</span>
-                  <strong>≈{currentReferenceConcentration}<small> mmol/kg dry muscle</small></strong>
-                  <span className="hud-reference-range">Reference anchors: 120 → 160</span>
-                  {hasMusclePoolScale && (
-                    <span className="hud-pool-scale">
-                      Pool scale: ~{roundToNearestFive(estimate.referenceMusclePoolCurrentG!)} / ~{roundToNearestFive(estimate.referenceMusclePoolUpperG!)} g
-                    </span>
-                  )}
+                    )}
+                  >
+                    <CreatineScene
+                      currentSaturationPercent={estimate.referenceScalePercent}
+                      previewSaturationPercent={previewEstimate.referenceScalePercent}
+                      baselinePercent={CREATINE_MODEL.centralBaselineSaturationPercent}
+                      pulseKey={pulseKey}
+                      reducedMotion={reducedMotion}
+                    />
+                  </Suspense>
                 </div>
-                <span className="drag-hint">Drag the fascicle to inspect</span>
+
+                <div className="simulation-hud">
+                  <span className="scene-corner scene-corner-upper" aria-hidden="true" />
+                  <div className="hud-reading">
+                    <span className="hud-label">Protocol-model total creatine</span>
+                    <strong>≈{currentReferenceConcentration}<small> mmol/kg dry muscle</small></strong>
+                    <span className="hud-reference-range">Reference anchors: 120 → 160</span>
+                    {hasMusclePoolScale && (
+                      <span className="hud-pool-scale">
+                        Pool scale: ~{roundToNearestFive(estimate.referenceMusclePoolCurrentG!)} / ~{roundToNearestFive(estimate.referenceMusclePoolUpperG!)} g
+                      </span>
+                    )}
+                  </div>
+                  <span className="drag-hint">Drag the fascicle to inspect</span>
+                </div>
+
+                <span className="scene-corner scene-corner-lower" aria-hidden="true" />
               </div>
 
               <section className="scene-summary" aria-labelledby="scene-summary-heading">
+                <span className="summary-corner" aria-hidden="true" />
                 <div className="scene-summary-reading">
                   <span className="scene-summary-kicker" id="scene-summary-heading">
                     Fascicle cutaway

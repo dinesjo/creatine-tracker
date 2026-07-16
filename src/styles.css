@@ -235,22 +235,36 @@ a:hover {
 }
 
 .scene-frame {
+  --scene-inset: 4%;
+  --scene-corner-size: clamp(28px, 4cqi, 42px);
+  --scene-corner-gap: clamp(12px, 1.5cqi, 16px);
+  --scene-corner-bottom: clamp(18px, 3cqi, 28px);
+  --summary-corner-size: clamp(24px, 3cqi, 32px);
+  --summary-corner-gap: clamp(10px, 1.25cqi, 14px);
   position: relative;
   display: grid;
-  grid-template-rows: auto auto;
+  grid-template-rows: auto auto auto;
   container-name: scene;
   container-type: inline-size;
   margin-top: -18px;
-  background:
-    linear-gradient(90deg, transparent 49.9%, rgba(224, 233, 229, 0.08) 50%, transparent 50.1%),
-    linear-gradient(transparent 49.9%, rgba(224, 233, 229, 0.06) 50%, transparent 50.1%);
+}
+
+.scene-viewport {
+  position: relative;
+  display: grid;
+  min-height: clamp(340px, 54cqi, 430px);
+  align-content: start;
+  isolation: isolate;
 }
 
 .scene-canvas-slot {
-  position: relative;
-  height: clamp(340px, 31vw, 430px);
-  min-height: 340px;
+  position: absolute;
+  z-index: 0;
+  inset: 0;
   overflow: hidden;
+  background:
+    linear-gradient(90deg, transparent 49.9%, rgba(224, 233, 229, 0.08) 50%, transparent 50.1%),
+    linear-gradient(transparent 49.9%, rgba(224, 233, 229, 0.06) 50%, transparent 50.1%);
 }
 
 .scene-frame canvas {
@@ -264,21 +278,49 @@ a:hover {
   border-bottom: 1px solid var(--rule);
 }
 
-.simulation-hud {
-  position: absolute;
-  z-index: 5;
-  top: 24px;
-  right: 4%;
-  left: 4%;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
+.scene-corner,
+.summary-corner {
+  box-sizing: border-box;
+  display: block;
   pointer-events: none;
 }
 
-.simulation-hud > div {
+.scene-corner {
+  width: var(--scene-corner-size);
+  height: var(--scene-corner-size);
+}
+
+.scene-corner-upper {
+  border-block-start: 1px solid var(--rule-strong);
+  border-inline-start: 1px solid var(--rule-strong);
+}
+
+.scene-corner-lower {
+  position: absolute;
+  z-index: 4;
+  inset-inline-end: var(--scene-inset);
+  inset-block-end: var(--scene-corner-bottom);
+  border-inline-end: 1px solid var(--rule-strong);
+  border-block-end: 1px solid var(--rule-strong);
+}
+
+.simulation-hud {
+  position: relative;
+  z-index: 5;
   display: grid;
+  grid-template-columns: var(--scene-corner-size) minmax(0, 1fr) auto;
+  align-items: flex-start;
+  padding:
+    24px
+    var(--scene-inset)
+    calc(var(--scene-corner-size) + var(--scene-corner-bottom) + var(--scene-corner-gap));
+  column-gap: var(--scene-corner-gap);
+  pointer-events: none;
+}
+
+.hud-reading {
+  display: grid;
+  min-width: 0;
   gap: 4px;
 }
 
@@ -341,29 +383,33 @@ a:hover {
   position: relative;
   z-index: 6;
   display: grid;
-  grid-template-columns: minmax(155px, 0.62fr) minmax(300px, 1.38fr);
+  grid-template-columns:
+    var(--summary-corner-size)
+    minmax(155px, 0.62fr)
+    minmax(300px, 1.38fr);
+  align-items: start;
   margin: -2px 4% 14px;
   border-top: 1px solid var(--rule);
-  border-left: 1px solid rgba(255, 227, 110, 0.64);
   background: linear-gradient(90deg, rgba(13, 18, 17, 0.92), rgba(13, 18, 17, 0.5), transparent);
   padding: 10px 11px 9px;
   pointer-events: none;
-  gap: 12px 20px;
+  column-gap: var(--summary-corner-gap);
+  row-gap: 12px;
 }
 
-.scene-summary::before {
-  position: absolute;
-  left: -1px;
-  bottom: 100%;
-  width: 18px;
-  height: 22px;
+.summary-corner {
+  grid-column: 1;
+  grid-row: 1;
+  width: var(--summary-corner-size);
+  height: var(--summary-corner-size);
   border-top: 1px solid rgba(255, 227, 110, 0.5);
   border-left: 1px solid rgba(255, 227, 110, 0.64);
-  content: "";
 }
 
 .scene-summary-reading {
   display: grid;
+  grid-column: 2;
+  grid-row: 1;
   align-content: center;
   min-width: 0;
   border-right: 1px solid var(--rule);
@@ -411,6 +457,8 @@ a:hover {
 
 .scene-legend {
   display: grid;
+  grid-column: 3;
+  grid-row: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-self: stretch;
   border: 1px solid var(--rule);
@@ -435,7 +483,7 @@ a:hover {
 
 .legend-item > span {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .legend-item > strong {
@@ -507,6 +555,10 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+}
+
+.dock-status-row > * {
+  min-width: 0;
 }
 
 .dock-status-row > div:first-child {
@@ -706,15 +758,39 @@ a:hover {
   padding-left: 9px;
 }
 
+@container scene (max-width: 700px) {
+  .scene-viewport {
+    --scene-corner-size: clamp(24px, 4cqi, 28px);
+    --scene-corner-gap: clamp(10px, 1.7cqi, 12px);
+    min-height: clamp(305px, 54cqi, 380px);
+  }
+
+  .simulation-hud {
+    grid-template-columns: var(--scene-corner-size) minmax(0, 1fr);
+    padding-top: 18px;
+  }
+
+  .drag-hint {
+    display: none;
+  }
+}
+
 @container scene (max-width: 600px) {
+  .scene-viewport {
+    --scene-inset: clamp(8px, 4cqi, 24px);
+  }
+
   .scene-summary {
-    grid-template-columns: 1fr;
+    grid-template-columns: var(--summary-corner-size) minmax(0, 1fr);
     margin: -2px 0 12px;
     padding: 10px;
-    gap: 10px;
+    column-gap: var(--summary-corner-gap);
+    row-gap: 10px;
   }
 
   .scene-summary-reading {
+    grid-column: 2;
+    grid-row: 1;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;
     border-right: 0;
@@ -728,6 +804,11 @@ a:hover {
 
   .scene-summary-reading small {
     grid-column: 1 / -1;
+  }
+
+  .scene-legend {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 
   .simulation-dock {
@@ -763,7 +844,64 @@ a:hover {
   }
 }
 
+@container scene (max-width: 430px) {
+  .scene-viewport {
+    --scene-corner-size: 24px;
+    --scene-corner-gap: 10px;
+    --scene-corner-bottom: 16px;
+    min-height: clamp(268px, 76cqi, 305px);
+  }
+
+  .simulation-hud {
+    padding-top: 16px;
+  }
+
+  .scene-summary {
+    --summary-corner-size: 24px;
+    --summary-corner-gap: 10px;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .scene-summary-reading {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 4px;
+  }
+
+  .scene-summary-reading output {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .scene-summary-reading small {
+    grid-column: 1;
+  }
+
+  .scene-legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .legend-item {
+    min-height: 44px;
+  }
+
+  .dock-control-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quick-dose-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dock-log-button {
+    grid-column: 1;
+  }
+}
+
 .scene-fallback {
+  position: relative;
   display: grid;
   width: 100%;
   height: 100%;
@@ -805,15 +943,19 @@ a:hover {
   opacity: 0.72;
 }
 
-.fallback-loading-sites::after {
+.fallback-status {
   position: absolute;
-  right: 8%;
-  bottom: 12%;
+  left: 50%;
+  bottom: clamp(24px, 6cqi, 48px);
+  width: max-content;
+  max-width: calc(100% - 32px);
   color: rgba(238, 233, 223, 0.66);
-  content: "Loading 3D unit map";
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 0.56rem;
   letter-spacing: 0.08em;
+  overflow-wrap: break-word;
+  text-align: center;
+  transform: translateX(-50%);
   text-transform: uppercase;
 }
 
@@ -1482,11 +1624,6 @@ button:active:not(:disabled) {
   .scene-frame {
     margin-top: -10px;
   }
-
-  .scene-canvas-slot {
-    height: clamp(300px, 43vw, 360px);
-    min-height: 300px;
-  }
 }
 
 @media (max-width: 680px) {
@@ -1529,85 +1666,6 @@ button:active:not(:disabled) {
 
   .scene-frame {
     margin-top: 0;
-  }
-
-  .scene-canvas-slot {
-    height: clamp(268px, 76vw, 305px);
-    min-height: 268px;
-  }
-
-  .simulation-hud {
-    top: 16px;
-    right: 0;
-    left: 0;
-  }
-
-  .simulation-hud strong {
-    font-size: 1.35rem;
-  }
-
-  .drag-hint {
-    display: none;
-  }
-
-  .scene-summary {
-    grid-template-columns: 1fr;
-    margin: -2px 0 12px;
-    padding: 10px;
-    gap: 10px;
-  }
-
-  .scene-summary-reading {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    border-right: 0;
-    padding-right: 0;
-    gap: 3px 12px;
-  }
-
-  .scene-summary-reading output {
-    justify-content: flex-end;
-  }
-
-  .scene-summary-reading small {
-    grid-column: 1 / -1;
-  }
-
-  .legend-item {
-    min-height: 45px;
-    padding: 7px 8px;
-  }
-
-  .simulation-dock {
-    margin: 0 0 12px;
-    padding: 12px;
-    gap: 9px;
-  }
-
-  .dock-status-row {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .dock-impact {
-    text-align: left;
-  }
-
-  .dock-control-row {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 9px;
-  }
-
-  .dock-log-button {
-    grid-column: 1 / -1;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .dock-result-row {
-    display: grid;
-    gap: 3px;
   }
 
   .estimate-strip {
