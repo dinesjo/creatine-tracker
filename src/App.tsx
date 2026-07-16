@@ -105,6 +105,7 @@ function App() {
   const [doseDate, setDoseDate] = useState(() => estimate.todayKey)
   const [doseDateWasChosen, setDoseDateWasChosen] = useState(false)
   const [formError, setFormError] = useState('')
+  const [formErrorField, setFormErrorField] = useState<'amount' | 'date' | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [pulseKey, setPulseKey] = useState(0)
   const [previewDoseG, setPreviewDoseG] = useState(() =>
@@ -140,6 +141,9 @@ function App() {
   )
   const [targetInput, setTargetInput] = useState(String(tracker.profile.dailyTargetG))
   const [profileError, setProfileError] = useState('')
+  const [profileErrorField, setProfileErrorField] = useState<
+    'weight' | 'muscle-mass' | 'age' | 'target' | null
+  >(null)
 
   useEffect(() => {
     trackerRef.current = tracker
@@ -210,6 +214,7 @@ function App() {
       setQuickLogConfirmationG(null)
       setAnnouncement('')
       setFormError('')
+      setFormErrorField(null)
     }
     initialTodayKey.current = estimate.todayKey
   }, [doseDateWasChosen, estimate.remainingTodayG, estimate.todayKey, previewSliderMax])
@@ -249,14 +254,17 @@ function App() {
   function commitDose(grams: number, dateKey: string) {
     if (!Number.isFinite(grams) || grams <= 0 || grams > MAX_UI_DAILY_G) {
       setFormError(`Enter a dose above 0 and no more than ${MAX_UI_DAILY_G} grams.`)
+      setFormErrorField('amount')
       return false
     }
     if (Math.abs(grams * 2 - Math.round(grams * 2)) > Number.EPSILON * 10) {
       setFormError('Enter the dose in 0.5 gram increments.')
+      setFormErrorField('amount')
       return false
     }
     if (dateKey > estimate.todayKey) {
       setFormError('Future doses cannot be logged.')
+      setFormErrorField('date')
       return false
     }
 
@@ -264,6 +272,7 @@ function App() {
     const existingTotal = baseTracker.doses.find((dose) => dose.dateKey === dateKey)?.grams ?? 0
     if (existingTotal + grams > MAX_UI_DAILY_G) {
       setFormError(`This v0 limits a daily log to ${MAX_UI_DAILY_G} grams. Check the date and amount.`)
+      setFormErrorField('amount')
       return false
     }
 
@@ -282,12 +291,14 @@ function App() {
         setQuickLogConfirmationG(null)
       }
       setFormError('')
+      setFormErrorField(null)
       setAnnouncement(
         `Logged ${formatOneDecimal(grams)} grams for ${dateLabel(dateKey)}.`,
       )
       return true
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'The dose could not be logged.')
+      setFormErrorField(null)
       return false
     }
   }
@@ -310,6 +321,7 @@ function App() {
     setQuickLogConfirmationG(null)
     setAnnouncement('')
     setFormError('')
+    setFormErrorField(null)
   }
 
   function removeDose(dateKey: string) {
@@ -340,10 +352,12 @@ function App() {
 
     if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400) {
       setProfileError('Weight must be between 20 and 400 kg.')
+      setProfileErrorField('weight')
       return
     }
     if (age !== undefined && (!Number.isInteger(age) || age < 1 || age > 125)) {
       setProfileError('Age must be a whole number between 1 and 125, or left blank.')
+      setProfileErrorField('age')
       return
     }
     if (
@@ -354,10 +368,12 @@ function App() {
         skeletalMuscleMassKg > weightKg)
     ) {
       setProfileError('Skeletal muscle mass must be between 5 and 100 kg and no more than body weight, or left blank.')
+      setProfileErrorField('muscle-mass')
       return
     }
     if (!Number.isFinite(dailyTargetG) || dailyTargetG < 3 || dailyTargetG > 5) {
       setProfileError('The routine plan must stay within the studied 3–5 g/day range.')
+      setProfileErrorField('target')
       return
     }
 
@@ -376,6 +392,7 @@ function App() {
     setTracker(nextTracker)
     setQuickLogConfirmationG(null)
     setProfileError('')
+    setProfileErrorField(null)
     setAnnouncement('Profile saved.')
   }
 
@@ -810,8 +827,8 @@ function App() {
                       max={MAX_UI_DAILY_G}
                       step="0.5"
                       value={doseAmount}
-                      aria-invalid={formError ? 'true' : undefined}
-                      aria-describedby={formError ? 'dose-form-error' : undefined}
+                      aria-invalid={formErrorField === 'amount' ? 'true' : undefined}
+                      aria-describedby={formErrorField === 'amount' ? 'dose-form-error' : undefined}
                       onChange={(event) => setDoseAmount(event.target.value)}
                       required
                     />
@@ -825,8 +842,8 @@ function App() {
                     type="date"
                     max={estimate.todayKey}
                     value={doseDate}
-                    aria-invalid={formError ? 'true' : undefined}
-                    aria-describedby={formError ? 'dose-form-error' : undefined}
+                    aria-invalid={formErrorField === 'date' ? 'true' : undefined}
+                    aria-describedby={formErrorField === 'date' ? 'dose-form-error' : undefined}
                     onChange={(event) => {
                       setDoseDate(event.target.value)
                       setDoseDateWasChosen(true)
@@ -946,8 +963,8 @@ function App() {
                     max="400"
                     step="0.5"
                     value={weightInput}
-                    aria-invalid={profileError ? 'true' : undefined}
-                    aria-describedby={profileError ? 'profile-form-error' : undefined}
+                    aria-invalid={profileErrorField === 'weight' ? 'true' : undefined}
+                    aria-describedby={profileErrorField === 'weight' ? 'profile-form-error' : undefined}
                     onChange={(event) => setWeightInput(event.target.value)}
                     required
                   />
@@ -967,8 +984,8 @@ function App() {
                     max="100"
                     step="0.5"
                     value={muscleMassInput}
-                    aria-invalid={profileError ? 'true' : undefined}
-                    aria-describedby={profileError ? 'profile-form-error' : undefined}
+                    aria-invalid={profileErrorField === 'muscle-mass' ? 'true' : undefined}
+                    aria-describedby={profileErrorField === 'muscle-mass' ? 'profile-form-error' : undefined}
                     onChange={(event) => setMuscleMassInput(event.target.value)}
                   />
                   <span className="input-unit">kg</span>
@@ -987,8 +1004,8 @@ function App() {
                     max="125"
                     step="1"
                     value={ageInput}
-                    aria-invalid={profileError ? 'true' : undefined}
-                    aria-describedby={profileError ? 'profile-form-error' : undefined}
+                    aria-invalid={profileErrorField === 'age' ? 'true' : undefined}
+                    aria-describedby={profileErrorField === 'age' ? 'profile-form-error' : undefined}
                     onChange={(event) => setAgeInput(event.target.value)}
                   />
                 </div>
@@ -1003,8 +1020,8 @@ function App() {
                       max="5"
                       step="0.5"
                       value={targetInput}
-                      aria-invalid={profileError ? 'true' : undefined}
-                      aria-describedby={profileError ? 'profile-form-error' : undefined}
+                      aria-invalid={profileErrorField === 'target' ? 'true' : undefined}
+                      aria-describedby={profileErrorField === 'target' ? 'profile-form-error' : undefined}
                       onChange={(event) => setTargetInput(event.target.value)}
                       required
                     />
