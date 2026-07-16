@@ -365,6 +365,14 @@ a:hover {
   text-transform: uppercase;
 }
 
+.legend-label {
+  width: 100%;
+  color: var(--chalk);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+}
+
 .scene-legend span {
   display: inline-flex;
   align-items: center;
@@ -373,30 +381,100 @@ a:hover {
 
 .legend-dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--rule-strong);
+  box-shadow: 0 0 0 2px rgba(8, 16, 14, 0.8);
 }
 
 .legend-dot.is-baseline {
-  background: #b4ffe4;
+  background: #8fffd2;
+  box-shadow: 0 0 0 2px rgba(8, 16, 14, 0.8), 0 0 8px rgba(143, 255, 210, 0.42);
 }
 
 .legend-dot.is-logged {
-  width: 9px;
-  height: 9px;
-  background: #ff8b68;
+  width: 10px;
+  height: 10px;
+  background: #ff572f;
+  box-shadow: 0 0 0 2px rgba(8, 16, 14, 0.82), 0 0 9px rgba(255, 87, 47, 0.48);
 }
 
 .legend-dot.is-preview {
-  background: #fff0a4;
-  box-shadow: 0 0 7px rgba(255, 209, 102, 0.55);
+  width: 11px;
+  height: 11px;
+  border: 2px solid #ffe36e;
+  background: rgba(8, 16, 14, 0.72);
+  box-shadow: 0 0 0 2px rgba(8, 16, 14, 0.82), 0 0 10px rgba(255, 227, 110, 0.65);
 }
 
 .legend-dot.is-empty {
   border: 1px solid var(--sage);
   background: transparent;
+  box-shadow: 0 0 0 2px rgba(8, 16, 14, 0.72);
+}
+
+.particle-callout {
+  position: relative;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: minmax(170px, 0.7fr) auto minmax(280px, 1fr);
+  align-items: baseline;
+  margin: -2px 4% 14px;
+  border-top: 1px solid var(--rule);
+  border-left: 1px solid rgba(255, 227, 110, 0.64);
+  background: linear-gradient(90deg, rgba(13, 18, 17, 0.88), rgba(13, 18, 17, 0.34), transparent);
+  padding: 9px 11px 8px;
+  pointer-events: none;
+  gap: 8px 18px;
+  text-align: left;
+}
+
+.particle-callout::before {
+  position: absolute;
+  left: -1px;
+  bottom: 100%;
+  width: 18px;
+  height: 22px;
+  border-top: 1px solid rgba(255, 227, 110, 0.5);
+  border-left: 1px solid rgba(255, 227, 110, 0.64);
+  content: "";
+}
+
+.particle-callout-kicker,
+.particle-callout > span:last-child {
+  color: var(--chalk-muted);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.075em;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+
+.particle-callout strong {
+  color: var(--chalk);
+  font-family: "Avenir Next Condensed", "DIN Condensed", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.particle-callout strong small {
+  color: var(--chalk-muted);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.58rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.particle-callout > span.is-previewing {
+  color: var(--signal);
+}
+
+.particle-callout > span:last-child {
+  justify-self: end;
+  text-align: right;
 }
 
 .simulation-dock {
@@ -638,15 +716,9 @@ a:hover {
   clip-path: polygon(0 24%, 4% 14%, 94% 18%, 100% 31%, 98% 76%, 92% 88%, 4% 83%, 0 67%);
 }
 
-.fallback-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: linear-gradient(90deg, rgba(255, 107, 61, 0.33), rgba(255, 209, 102, 0.74));
-  transition: width 500ms ease;
-}
-
 .fallback-striations {
   position: absolute;
+  z-index: 1;
   inset: 0;
   background:
     repeating-linear-gradient(90deg, transparent 0 20px, rgba(224, 233, 229, 0.15) 20px 22px),
@@ -654,8 +726,75 @@ a:hover {
   opacity: 0.7;
 }
 
+.fallback-loading-sites {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 20% 28%, rgba(238, 233, 223, 0.42) 0 2px, transparent 2.6px),
+    radial-gradient(circle at 72% 66%, rgba(141, 167, 158, 0.48) 0 2px, transparent 2.6px),
+    radial-gradient(circle at 46% 78%, rgba(238, 233, 223, 0.28) 0 2.6px, transparent 3.2px);
+  background-position: 0 0, 7px 3px, 15px 8px;
+  background-size: 43px 36px;
+  filter: drop-shadow(0 0 3px rgba(238, 233, 223, 0.18));
+  opacity: 0.72;
+}
+
+.fallback-loading-sites::after {
+  position: absolute;
+  right: 8%;
+  bottom: 12%;
+  color: rgba(238, 233, 223, 0.66);
+  content: "Loading 3D unit map";
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fallback-sites {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+}
+
+.fallback-site {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8fffd2;
+  box-shadow: 0 0 0 1px #08100e, 0 0 6px rgba(143, 255, 210, 0.38);
+  transform: translate(-50%, -50%);
+}
+
+.fallback-site.is-logged {
+  width: 7px;
+  height: 7px;
+  background: #ff572f;
+  box-shadow: 0 0 0 1px #08100e, 0 0 7px rgba(255, 87, 47, 0.5);
+}
+
+.fallback-site.is-preview {
+  width: 8px;
+  height: 8px;
+  background: #ffe36e;
+  box-shadow: 0 0 0 1px #08100e, 0 0 9px rgba(255, 227, 110, 0.62);
+  outline: 1px solid #ffe36e;
+  outline-offset: 2px;
+}
+
+.fallback-site.is-empty {
+  width: 5px;
+  height: 5px;
+  border: 1px solid #71978c;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(8, 16, 14, 0.7);
+}
+
 .fallback-cutaway {
   position: absolute;
+  z-index: 3;
   top: 0;
   right: 8%;
   width: 29%;
@@ -1319,7 +1458,42 @@ input:disabled {
     top: 76px;
     left: 0;
     max-width: 100%;
-    gap: 6px 12px;
+    border-left: 1px solid rgba(143, 255, 210, 0.28);
+    background: linear-gradient(90deg, rgba(13, 18, 17, 0.82), rgba(13, 18, 17, 0.24), transparent);
+    padding: 5px 8px;
+    font-size: 0.68rem;
+    gap: 6px 13px;
+  }
+
+  .legend-label {
+    font-size: 0.66rem;
+  }
+
+  .particle-callout {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    margin: -2px 0 12px;
+    background: linear-gradient(90deg, rgba(13, 18, 17, 0.88), rgba(13, 18, 17, 0.3), transparent);
+    padding: 9px 10px 8px;
+    text-align: left;
+    gap: 4px 12px;
+  }
+
+  .particle-callout-kicker {
+    grid-column: 1 / -1;
+  }
+
+  .particle-callout-kicker,
+  .particle-callout > span:last-child {
+    font-size: 0.68rem;
+  }
+
+  .particle-callout strong {
+    font-size: 1.18rem;
+  }
+
+  .particle-callout strong small {
+    font-size: 0.64rem;
   }
 
   .simulation-dock {

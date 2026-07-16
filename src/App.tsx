@@ -412,6 +412,18 @@ function App() {
   const currentReferenceConcentration = Math.round(
     estimate.referenceConcentrationMmolPerKgDry,
   )
+  const previewReferenceConcentration = Math.round(
+    previewEstimate.referenceConcentrationMmolPerKgDry,
+  )
+  const previewSiteDelta = Math.max(
+    0,
+    previewReferenceConcentration - currentReferenceConcentration,
+  )
+  const baselineSymbolicUnits = CREATINE_MODEL.baselineConcentrationMmolPerKgDry
+  const modeledTopUpUnits = Math.max(
+    0,
+    currentReferenceConcentration - baselineSymbolicUnits,
+  )
   const previewConcentrationDelta = Math.max(
     0,
     previewEstimate.referenceConcentrationMmolPerKgDry -
@@ -498,11 +510,8 @@ function App() {
                   fallback={(
                     <div className="scene-fallback" aria-hidden="true">
                       <div className="fallback-fascicle">
-                        <div
-                          className="fallback-fill"
-                          style={{ width: `${previewEstimate.referenceScalePercent}%` }}
-                        />
                         <div className="fallback-striations" />
+                        <div className="fallback-loading-sites" />
                         <div className="fallback-cutaway" />
                       </div>
                     </div>
@@ -519,9 +528,43 @@ function App() {
                 </Suspense>
               </div>
 
+              <output
+                className="particle-callout"
+                id="symbolic-unit-output"
+                role="status"
+                aria-atomic="true"
+                aria-live="polite"
+              >
+                <span className="sr-only">
+                  {previewReferenceConcentration} of 160 symbolic concentration units shown:
+                  {' '}{baselineSymbolicUnits} baseline, {modeledTopUpUnits} modeled top-up
+                  {previewSiteDelta > 0
+                    ? `, and ${previewSiteDelta} ringed dose-preview ${previewSiteDelta === 1 ? 'unit' : 'units'}`
+                    : hasVisibleDosePreview
+                      ? ', with the preview change below one full unit at this scale'
+                      : ''}.
+                </span>
+                <span className="particle-callout-kicker" aria-hidden="true">Symbolic muscle-store units</span>
+                <strong aria-hidden="true">
+                  {previewReferenceConcentration}
+                  <small> / 160 shown</small>
+                </strong>
+                <span
+                  className={previewSiteDelta > 0 ? 'is-previewing' : undefined}
+                  aria-hidden="true"
+                >
+                  {baselineSymbolicUnits} baseline · {modeledTopUpUnits} modeled top-up
+                  {previewSiteDelta > 0
+                    ? ` · ${previewSiteDelta} ringed ${previewSiteDelta === 1 ? 'preview' : 'previews'}`
+                    : hasVisibleDosePreview
+                      ? ' · preview below 1 unit'
+                      : ''}
+                </span>
+              </output>
+
               <div className="simulation-hud">
                 <div>
-                  <span className="hud-label">Central reference scenario</span>
+                  <span className="hud-label">Modeled muscle creatine</span>
                   <strong>{currentReferenceConcentration}<small> / 160 mmol/kg dry muscle</small></strong>
                   {hasMusclePoolScale && (
                     <span className="hud-pool-scale">
@@ -532,11 +575,12 @@ function App() {
                 <span className="drag-hint">Drag the fascicle to inspect</span>
               </div>
 
-              <div className="scene-legend" role="group" aria-label="Muscle store visualization legend">
+              <div className="scene-legend" role="group" aria-label="Symbolic concentration unit legend">
+                <strong className="legend-label">Symbolic unit key</strong>
                 <span><i className="legend-dot is-baseline" />Baseline</span>
-                <span><i className="legend-dot is-logged" />From logs</span>
-                {hasVisibleDosePreview && <span><i className="legend-dot is-preview" />Dose preview</span>}
-                <span><i className="legend-dot is-empty" />Headroom</span>
+                <span><i className="legend-dot is-logged" />Top-up</span>
+                {previewSiteDelta > 0 && <span><i className="legend-dot is-preview" />Preview ring</span>}
+                <span><i className="legend-dot is-empty" />Unfilled</span>
               </div>
 
               <form
@@ -613,11 +657,13 @@ function App() {
                   <label className="preview-slider">
                     <span className="sr-only">Preview dose in grams</span>
                     <input
+                      id="preview-dose"
                       type="range"
                       min="0"
                       max={previewSliderMax}
                       step="0.5"
                       value={previewDoseG}
+                      aria-describedby="symbolic-unit-output"
                       style={{
                         '--preview-slider-progress': `${previewSliderProgress}%`,
                       } as CSSProperties}
@@ -699,8 +745,8 @@ function App() {
             </div>
 
             <p className="model-note">
-              <strong>One site = 1 mmol/kg dry muscle; two intake beads = 1 g.</strong>{' '}
-              Sites show the protocol estimate—not measured stores or absorption timing.
+              <strong>One symbolic dot = 1 mmol/kg dry muscle; two intake beads = 1 g.</strong>{' '}
+              Dots show the protocol estimate—not measured stores, particles, or absorption timing.
             </p>
           </div>
 
@@ -964,7 +1010,7 @@ function App() {
               </div>
               <div className="evidence-item">
                 <span className="evidence-number">03</span>
-                <p><strong>Central reference: 120 → 160 mmol/kg dry muscle.</strong>The unsupplemented reference already occupies 120 of the 160 sites, so the visual never starts empty.</p>
+                <p><strong>Central reference: 120 → 160 mmol/kg dry muscle.</strong>The unsupplemented reference already occupies 120 of the 160 symbolic units, so the visual never starts empty.</p>
               </div>
               <div className="evidence-item">
                 <span className="evidence-number">04</span>

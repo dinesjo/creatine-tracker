@@ -21,14 +21,14 @@ type CreatineSceneProps = {
 }
 
 const SITE_COUNT = 160
-const SITE_SCALE = 0.032
 const MAX_INTAKE_BEADS = 100
 
 const COLORS = {
-  baseline: new THREE.Color('#aef5da'),
-  settled: new THREE.Color('#ff7654'),
-  preview: new THREE.Color('#ffe49a'),
-  empty: new THREE.Color('#57746c'),
+  baseline: new THREE.Color('#8fffd2'),
+  settled: new THREE.Color('#ff572f'),
+  preview: new THREE.Color('#ffe36e'),
+  empty: new THREE.Color('#71978c'),
+  outline: new THREE.Color('#08100e'),
 } as const
 
 type Site = {
@@ -45,6 +45,8 @@ type BeadPath = {
 type PulseAnimation = {
   startedAt: number
   paths: BeadPath[]
+  activatedSiteStart: number
+  activatedSiteEnd: number
 }
 
 type PointerCaptureTarget = {
@@ -427,7 +429,13 @@ function createMuscleFiberGeometry(fibers: readonly MuscleFiber[]) {
   return geometry
 }
 
-function MuscleFiberBundle({ fibers }: { fibers: readonly MuscleFiber[] }) {
+function MuscleFiberBundle({
+  fibers,
+  opacity,
+}: {
+  fibers: readonly MuscleFiber[]
+  opacity: number
+}) {
   const geometry = useMemo(() => createMuscleFiberGeometry(fibers), [fibers])
 
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -439,7 +447,7 @@ function MuscleFiberBundle({ fibers }: { fibers: readonly MuscleFiber[] }) {
         roughness={0.76}
         metalness={0}
         transparent
-        opacity={0.64}
+        opacity={opacity}
         depthWrite={false}
         side={THREE.DoubleSide}
       />
@@ -900,17 +908,32 @@ function DoseContents({
   const sites = useMemo(createSites, [])
   const instanceColorBuffers = useMemo(() => ({
     solid: new Float32Array(SITE_COUNT * 3).fill(1),
+    outline: new Float32Array(SITE_COUNT * 3).fill(1),
+    glow: new Float32Array(SITE_COUNT * 3).fill(1),
+    previewRing: new Float32Array(SITE_COUNT * 3).fill(1),
     wire: new Float32Array(SITE_COUNT * 3).fill(1),
   }), [])
   const solid = useRef<THREE.InstancedMesh>(null)
+  const outline = useRef<THREE.InstancedMesh>(null)
+  const glow = useRef<THREE.InstancedMesh>(null)
+  const previewRing = useRef<THREE.InstancedMesh>(null)
   const wire = useRef<THREE.InstancedMesh>(null)
   const beads = useRef<THREE.InstancedMesh>(null)
   const entryGlow = useRef<THREE.Mesh>(null)
   const perfusionRings = useRef<Array<THREE.Mesh | null>>([])
   const animation = useRef<PulseAnimation | null>(null)
   const lastPulseKey = useRef(pulseKey)
+  const previousCurrentCount = useRef(
+    Math.max(countForPercent(baselinePercent), countForPercent(currentSaturationPercent)),
+  )
   const instanceColorMaterialsReady = useRef(false)
-  const { invalidate } = useThree()
+  const { invalidate, size } = useThree()
+  const siteCoreScale = size.width <= 680
+    ? THREE.MathUtils.clamp(0.043 * (390 / Math.max(size.width, 1)), 0.033, 0.052)
+    : 0.0325
+  const baselineCoreScale = siteCoreScale
+  const settledCoreScale = siteCoreScale * 1.28
+  const previewCoreScale = siteCoreScale * 1.44
 
   useLayoutEffect(() => {
     if (!beads.current) return
@@ -918,8 +941,14 @@ function DoseContents({
     beads.current.instanceMatrix.needsUpdate = true
   }, [])
 
-  useLayoutEffect(() => {
-    if (!solid.current || !wire.current) return
+  const syncSites = useCallback(() => {
+    if (
+      !solid.current ||
+      !outline.current ||
+      !glow.current ||
+      !previewRing.current ||
+      !wire.current
+    ) return
 
     const baselineCount = countForPercent(baselinePercent)
     const currentCount = Math.max(
@@ -933,33 +962,69 @@ function DoseContents({
 
     for (let index = 0; index < SITE_COUNT; index += 1) {
       let solidScale = 0
+      let outlineScale = 0
+      let glowScale = 0
+      let previewRingScale = 0
       let wireScale = 0
       let solidColor = COLORS.settled
+      let outlineMultiplier = 1.18
+      let glowMultiplier = 1.55
 
       if (index < baselineCount) {
-        solidScale = SITE_SCALE
+        solidScale = baselineCoreScale
         solidColor = COLORS.baseline
       } else if (index < currentCount) {
-        solidScale = SITE_SCALE
+        solidScale = settledCoreScale
         solidColor = COLORS.settled
+        outlineMultiplier = 1.24
+        glowMultiplier = 1.9
       } else if (index < previewCount) {
-        solidScale = SITE_SCALE
+        solidScale = previewCoreScale
         solidColor = COLORS.preview
+        outlineMultiplier = 1.26
+        glowMultiplier = 2.05
+        previewRingScale = solidScale * 1.72
       } else {
-        wireScale = SITE_SCALE
+        wireScale = siteCoreScale * 0.82
+      }
+
+      if (solidScale > 0) {
+        outlineScale = solidScale * outlineMultiplier
+        glowScale = solidScale * glowMultiplier
       }
 
       writeInstance(solid.current, index, sites[index], solidScale, solidColor)
+      writeInstance(outline.current, index, sites[index], outlineScale, COLORS.outline)
+      writeInstance(glow.current, index, sites[index], glowScale, solidColor)
+      writeInstance(
+        previewRing.current,
+        index,
+        sites[index],
+        previewRingScale,
+        COLORS.preview,
+      )
       writeInstance(wire.current, index, sites[index], wireScale, COLORS.empty)
     }
 
     solid.current.instanceMatrix.needsUpdate = true
+    outline.current.instanceMatrix.needsUpdate = true
+    glow.current.instanceMatrix.needsUpdate = true
+    previewRing.current.instanceMatrix.needsUpdate = true
     wire.current.instanceMatrix.needsUpdate = true
     if (solid.current.instanceColor) solid.current.instanceColor.needsUpdate = true
+    if (outline.current.instanceColor) outline.current.instanceColor.needsUpdate = true
+    if (glow.current.instanceColor) glow.current.instanceColor.needsUpdate = true
+    if (previewRing.current.instanceColor) previewRing.current.instanceColor.needsUpdate = true
     if (wire.current.instanceColor) wire.current.instanceColor.needsUpdate = true
 
     if (!instanceColorMaterialsReady.current) {
-      ;[solid.current, wire.current].forEach((mesh) => {
+      ;[
+        solid.current,
+        outline.current,
+        glow.current,
+        previewRing.current,
+        wire.current,
+      ].forEach((mesh) => {
         const material = mesh.material as THREE.Material
         material.needsUpdate = true
       })
@@ -969,14 +1034,28 @@ function DoseContents({
   }, [
     baselinePercent,
     currentSaturationPercent,
+    baselineCoreScale,
     invalidate,
     previewSaturationPercent,
+    previewCoreScale,
+    settledCoreScale,
+    siteCoreScale,
     sites,
   ])
 
   useLayoutEffect(() => {
+    syncSites()
+  }, [syncSites])
+
+  useLayoutEffect(() => {
     const keyChanged = lastPulseKey.current !== pulseKey
     lastPulseKey.current = pulseKey
+    const nextCurrentCount = Math.max(
+      countForPercent(baselinePercent),
+      countForPercent(currentSaturationPercent),
+    )
+    const activationStart = Math.min(previousCurrentCount.current, nextCurrentCount)
+    previousCurrentCount.current = nextCurrentCount
 
     const clearFeedback = () => {
       animation.current = null
@@ -997,6 +1076,7 @@ function DoseContents({
         ;(feedbackHalo.current.material as THREE.MeshBasicMaterial).opacity = 0
         feedbackHalo.current.visible = false
       }
+      syncSites()
     }
 
     if (reducedMotion) {
@@ -1005,7 +1085,10 @@ function DoseContents({
       return
     }
 
-    if (!keyChanged) return
+    if (!keyChanged) {
+      if (animation.current) clearFeedback()
+      return
+    }
 
     if (!Number.isFinite(pulseDoseG) || pulseDoseG <= 0) {
       clearFeedback()
@@ -1013,9 +1096,12 @@ function DoseContents({
       return
     }
 
+    clearFeedback()
     animation.current = {
       startedAt: performance.now(),
       paths: makeBeadPaths(pulseKey, pulseDoseG),
+      activatedSiteStart: activationStart,
+      activatedSiteEnd: nextCurrentCount,
     }
     if (entryGlow.current) entryGlow.current.visible = true
     perfusionRings.current.forEach((ring) => {
@@ -1023,7 +1109,16 @@ function DoseContents({
     })
     if (feedbackHalo.current) feedbackHalo.current.visible = true
     invalidate()
-  }, [feedbackHalo, invalidate, pulseDoseG, pulseKey, reducedMotion])
+  }, [
+    baselinePercent,
+    currentSaturationPercent,
+    feedbackHalo,
+    invalidate,
+    pulseDoseG,
+    pulseKey,
+    reducedMotion,
+    syncSites,
+  ])
 
   useFrame(() => {
     const active = animation.current
@@ -1086,8 +1181,46 @@ function DoseContents({
       material.opacity = pulse * 0.24
     }
 
+    if (
+      solid.current &&
+      outline.current &&
+      glow.current &&
+      active.activatedSiteEnd > active.activatedSiteStart
+    ) {
+      const activationProgress = THREE.MathUtils.clamp((elapsed - 670) / 560, 0, 1)
+      const easedActivation = 1 - (1 - activationProgress) ** 3
+      const bloom = Math.sin(activationProgress * Math.PI)
+      const coreScale = settledCoreScale * (0.28 + easedActivation * 0.72 + bloom * 0.36)
+
+      for (
+        let index = active.activatedSiteStart;
+        index < active.activatedSiteEnd;
+        index += 1
+      ) {
+        writeInstance(solid.current, index, sites[index], coreScale, COLORS.settled)
+        writeInstance(
+          outline.current,
+          index,
+          sites[index],
+          coreScale * 1.24,
+          COLORS.outline,
+        )
+        writeInstance(
+          glow.current,
+          index,
+          sites[index],
+          settledCoreScale * (1.82 + bloom * 1.2),
+          COLORS.settled,
+        )
+      }
+      solid.current.instanceMatrix.needsUpdate = true
+      outline.current.instanceMatrix.needsUpdate = true
+      glow.current.instanceMatrix.needsUpdate = true
+    }
+
     if (elapsed >= 1650) {
       animation.current = null
+      syncSites()
       if (beads.current) {
         beads.current.count = 0
         beads.current.instanceMatrix.needsUpdate = true
@@ -1110,15 +1243,91 @@ function DoseContents({
 
   return (
     <>
-      <instancedMesh ref={solid} args={[undefined, undefined, SITE_COUNT]} frustumCulled={false}>
-        <instancedBufferAttribute attach="instanceColor" args={[instanceColorBuffers.solid, 3]} />
+      <instancedMesh
+        ref={glow}
+        args={[undefined, undefined, SITE_COUNT]}
+        frustumCulled={false}
+        renderOrder={7}
+      >
+        <instancedBufferAttribute attach="instanceColor" args={[instanceColorBuffers.glow, 3]} />
         <sphereGeometry args={[1, 10, 10]} />
-        <meshBasicMaterial toneMapped={false} />
+        <meshBasicMaterial
+          transparent
+          opacity={0.15}
+          depthTest={false}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          toneMapped={false}
+        />
       </instancedMesh>
-      <instancedMesh ref={wire} args={[undefined, undefined, SITE_COUNT]} frustumCulled={false}>
+      <instancedMesh
+        ref={outline}
+        args={[undefined, undefined, SITE_COUNT]}
+        frustumCulled={false}
+        renderOrder={8}
+      >
+        <instancedBufferAttribute attach="instanceColor" args={[instanceColorBuffers.outline, 3]} />
+        <sphereGeometry args={[1, 10, 10]} />
+        <meshBasicMaterial
+          transparent
+          opacity={0.78}
+          depthTest
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </instancedMesh>
+      <instancedMesh
+        ref={wire}
+        args={[undefined, undefined, SITE_COUNT]}
+        frustumCulled={false}
+        renderOrder={9}
+      >
         <instancedBufferAttribute attach="instanceColor" args={[instanceColorBuffers.wire, 3]} />
         <sphereGeometry args={[1, 8, 8]} />
-        <meshBasicMaterial wireframe transparent opacity={0.7} depthWrite={false} />
+        <meshBasicMaterial
+          wireframe
+          transparent
+          opacity={0.72}
+          depthTest
+          depthWrite
+          toneMapped={false}
+        />
+      </instancedMesh>
+      <instancedMesh
+        ref={previewRing}
+        args={[undefined, undefined, SITE_COUNT]}
+        frustumCulled={false}
+        renderOrder={10}
+      >
+        <instancedBufferAttribute
+          attach="instanceColor"
+          args={[instanceColorBuffers.previewRing, 3]}
+        />
+        <sphereGeometry args={[1, 8, 6]} />
+        <meshBasicMaterial
+          wireframe
+          transparent
+          opacity={0.92}
+          depthTest={false}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </instancedMesh>
+      <instancedMesh
+        ref={solid}
+        args={[undefined, undefined, SITE_COUNT]}
+        frustumCulled={false}
+        renderOrder={11}
+      >
+        <instancedBufferAttribute attach="instanceColor" args={[instanceColorBuffers.solid, 3]} />
+        <sphereGeometry args={[1, 12, 12]} />
+        <meshBasicMaterial
+          transparent
+          opacity={1}
+          depthTest
+          depthWrite
+          toneMapped={false}
+        />
       </instancedMesh>
 
       <instancedMesh
@@ -1392,7 +1601,10 @@ function Specimen(props: CreatineSceneProps) {
       position={[0, size.width <= 680 ? -0.48 : -0.12, 0]}
       rotation={[0.08, -0.16, -0.08]}
     >
-      <MuscleFiberBundle fibers={muscleFibers} />
+      <MuscleFiberBundle
+        fibers={muscleFibers}
+        opacity={size.width <= 680 ? 0.5 : 0.58}
+      />
       <FiberStriations fibers={muscleFibers} />
       <EndomysiumDetail fibers={muscleFibers} />
       <CapillaryPaths fibers={muscleFibers} />
@@ -1473,6 +1685,10 @@ function SceneFallback({
   const baseline = clampPercent(baselinePercent)
   const current = Math.max(baseline, clampPercent(currentSaturationPercent))
   const preview = Math.max(current, clampPercent(previewSaturationPercent))
+  const baselineCount = countForPercent(baseline)
+  const currentCount = countForPercent(current)
+  const previewCount = countForPercent(preview)
+  const sites = useMemo(createSites, [])
   const fascicle = useRef<HTMLDivElement>(null)
   const lastPulseKey = useRef(pulseKey)
   const activeAnimation = useRef<Animation | null>(null)
@@ -1506,16 +1722,29 @@ function SceneFallback({
   return (
     <div className="scene-fallback" aria-hidden="true">
       <div ref={fascicle} className="fallback-fascicle">
-        <div className="fallback-fill" style={{ width: `${baseline}%`, background: '#73b8a2' }} />
-        <div
-          className="fallback-fill"
-          style={{ left: `${baseline}%`, width: `${current - baseline}%`, background: '#ff7654' }}
-        />
-        <div
-          className="fallback-fill"
-          style={{ left: `${current}%`, width: `${preview - current}%`, background: '#ffd166' }}
-        />
         <div className="fallback-striations" />
+        <div className="fallback-sites">
+          {sites.map((site, index) => {
+            const state = index < baselineCount
+              ? 'baseline'
+              : index < currentCount
+                ? 'logged'
+                : index < previewCount
+                  ? 'preview'
+                  : 'empty'
+            const [x, y] = site.position
+            return (
+              <i
+                className={`fallback-site is-${state}`}
+                key={index}
+                style={{
+                  left: `${THREE.MathUtils.clamp(((x + 2.65) / 5.3) * 100, 2, 98)}%`,
+                  top: `${THREE.MathUtils.clamp(50 - (y / 1.42) * 100, 6, 94)}%`,
+                }}
+              />
+            )
+          })}
+        </div>
         <div className="fallback-cutaway" />
       </div>
     </div>
