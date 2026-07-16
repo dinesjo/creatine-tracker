@@ -1324,15 +1324,9 @@ function Specimen(props: CreatineSceneProps) {
     invalidate()
   }
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     if (!group.current) return
     const { dragging, hovered } = interaction.current
-    const idleX = !dragging && !props.reducedMotion
-      ? Math.cos(state.clock.elapsedTime * 0.35) * 0.018
-      : 0
-    const idleY = !dragging && !props.reducedMotion
-      ? Math.sin(state.clock.elapsedTime * 0.28) * 0.045
-      : 0
     const targetScale = dragging ? 1.045 : hovered ? 1.02 : 1
     const shellMaterial = shell.current?.material as THREE.MeshStandardMaterial | undefined
     const outlineMaterial = interactionOutline.current?.material as THREE.MeshBasicMaterial | undefined
@@ -1350,13 +1344,13 @@ function Specimen(props: CreatineSceneProps) {
     const damping = dragging ? 19 : 7
     group.current.rotation.x = THREE.MathUtils.damp(
       group.current.rotation.x,
-      targetRotation.current.x + idleX,
+      targetRotation.current.x,
       damping,
       delta,
     )
     group.current.rotation.y = THREE.MathUtils.damp(
       group.current.rotation.y,
-      targetRotation.current.y + idleY,
+      targetRotation.current.y,
       damping,
       delta,
     )
@@ -1384,12 +1378,21 @@ function Specimen(props: CreatineSceneProps) {
         delta,
       )
     }
+
+    const isSettling =
+      Math.abs(group.current.rotation.x - targetRotation.current.x) > 0.001 ||
+      Math.abs(group.current.rotation.y - targetRotation.current.y) > 0.001 ||
+      Math.abs(group.current.rotation.z - targetRotation.current.z) > 0.001 ||
+      Math.abs(group.current.scale.x - targetScale) > 0.001 ||
+      (shellMaterial && Math.abs(shellMaterial.opacity - targetShellOpacity) > 0.001) ||
+      (outlineMaterial && Math.abs(outlineMaterial.opacity - targetOutlineOpacity) > 0.001)
+    if (dragging || isSettling) invalidate()
   })
 
   return (
     <group
       ref={group}
-      position={[0, size.width <= 680 ? -0.48 : -0.12, 0]}
+      position={[0, size.width <= 680 ? -0.28 : -0.12, 0]}
       rotation={[0.08, -0.16, -0.08]}
     >
       <MuscleFiberBundle
@@ -1562,9 +1565,9 @@ export function CreatineScene(props: CreatineSceneProps) {
       <Canvas
         aria-hidden="true"
         dpr={[1, 1.5]}
-        frameloop={props.reducedMotion ? 'demand' : 'always'}
+        frameloop="demand"
         camera={{ position: [0, 0.08, 6.8], fov: 34, near: 0.1, far: 30 }}
-        gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+        gl={{ antialias: true, alpha: true }}
         style={{ touchAction: 'pan-y' }}
       >
         <ambientLight intensity={1.25} color="#f5ddd6" />

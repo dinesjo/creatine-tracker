@@ -468,7 +468,9 @@ function App() {
       <header className="site-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
-          Creatine Core / v0.1
+          <span className="brand-lockup">
+            Creatine Core <span className="brand-version">/ v0.1</span>
+          </span>
         </div>
         <div className="header-meta">
           <span>{formatOneDecimal(tracker.profile.weightKg)} kg profile</span>
@@ -588,6 +590,7 @@ function App() {
 
               <form
                 className="simulation-dock"
+                aria-label="Dose preview and quick log"
                 onSubmit={(event) => {
                   event.preventDefault()
                   logPreviewDose()
@@ -759,7 +762,7 @@ function App() {
             <p className="today-date">{dateLabel(estimate.todayKey)} · {tracker.profile.timezone}</p>
 
             <div className="today-summary">
-              <p className="eyebrow" id="today-heading">Today’s plan</p>
+              <h2 className="eyebrow" id="today-heading">Today’s plan</h2>
               <div className="dose-readout">
                 <strong>{formatOneDecimal(estimate.todayDoseG)}</strong>
                 <span>/ {formatOneDecimal(tracker.profile.dailyTargetG)} g</span>
@@ -788,8 +791,13 @@ function App() {
               </p>
             </div>
 
-            <form className="log-form" onSubmit={submitDose} noValidate>
-              <p className="eyebrow">Backdate or custom log</p>
+            <form
+              className="log-form"
+              aria-labelledby="custom-log-heading"
+              onSubmit={submitDose}
+              noValidate
+            >
+              <p className="eyebrow" id="custom-log-heading">Backdate or custom log</p>
               <div className="field-grid">
                 <div className="field">
                   <label htmlFor="dose-amount">Dose</label>
@@ -802,6 +810,8 @@ function App() {
                       max={MAX_UI_DAILY_G}
                       step="0.5"
                       value={doseAmount}
+                      aria-invalid={formError ? 'true' : undefined}
+                      aria-describedby={formError ? 'dose-form-error' : undefined}
                       onChange={(event) => setDoseAmount(event.target.value)}
                       required
                     />
@@ -815,6 +825,8 @@ function App() {
                     type="date"
                     max={estimate.todayKey}
                     value={doseDate}
+                    aria-invalid={formError ? 'true' : undefined}
+                    aria-describedby={formError ? 'dose-form-error' : undefined}
                     onChange={(event) => {
                       setDoseDate(event.target.value)
                       setDoseDateWasChosen(true)
@@ -826,7 +838,7 @@ function App() {
               <button className="primary-button" type="submit">
                 Log {doseAmount || '—'} g for {dateLabel(doseDate, 'short')}
               </button>
-              {formError && <p className="form-error" role="alert">{formError}</p>}
+              {formError && <p className="form-error" id="dose-form-error" role="alert">{formError}</p>}
               {doseIsAboveModelAnchor && !formError && (
                 <p className="dose-caution" role="status">
                   This would put the day above the model’s loading anchor. It can be recorded, but the simulation caps any added effect; verify the amount and date.
@@ -917,7 +929,12 @@ function App() {
               </div>
             </div>
 
-            <form className="settings-form" onSubmit={saveProfile} noValidate>
+            <form
+              className="settings-form"
+              aria-labelledby="profile-heading"
+              onSubmit={saveProfile}
+              noValidate
+            >
               <div className="field">
                 <label htmlFor="profile-weight">Body weight</label>
                 <div className="input-wrap">
@@ -929,13 +946,18 @@ function App() {
                     max="400"
                     step="0.5"
                     value={weightInput}
+                    aria-invalid={profileError ? 'true' : undefined}
+                    aria-describedby={profileError ? 'profile-form-error' : undefined}
                     onChange={(event) => setWeightInput(event.target.value)}
+                    required
                   />
                   <span className="input-unit">kg</span>
                 </div>
               </div>
               <div className="field">
-                <label htmlFor="profile-muscle-mass">Skeletal muscle mass</label>
+                <label htmlFor="profile-muscle-mass">
+                  Skeletal muscle mass <span className="field-optional">(optional)</span>
+                </label>
                 <div className="input-wrap">
                   <input
                     id="profile-muscle-mass"
@@ -945,6 +967,8 @@ function App() {
                     max="100"
                     step="0.5"
                     value={muscleMassInput}
+                    aria-invalid={profileError ? 'true' : undefined}
+                    aria-describedby={profileError ? 'profile-form-error' : undefined}
                     onChange={(event) => setMuscleMassInput(event.target.value)}
                   />
                   <span className="input-unit">kg</span>
@@ -952,7 +976,9 @@ function App() {
               </div>
               <div className="field-grid">
                 <div className="field">
-                  <label htmlFor="profile-age">Age</label>
+                  <label htmlFor="profile-age">
+                    Age <span className="field-optional">(optional)</span>
+                  </label>
                   <input
                     id="profile-age"
                     type="number"
@@ -961,6 +987,8 @@ function App() {
                     max="125"
                     step="1"
                     value={ageInput}
+                    aria-invalid={profileError ? 'true' : undefined}
+                    aria-describedby={profileError ? 'profile-form-error' : undefined}
                     onChange={(event) => setAgeInput(event.target.value)}
                   />
                 </div>
@@ -975,14 +1003,22 @@ function App() {
                       max="5"
                       step="0.5"
                       value={targetInput}
+                      aria-invalid={profileError ? 'true' : undefined}
+                      aria-describedby={profileError ? 'profile-form-error' : undefined}
                       onChange={(event) => setTargetInput(event.target.value)}
+                      required
                     />
                     <span className="input-unit">g/day</span>
                   </div>
                 </div>
               </div>
               <button className="secondary-button" type="submit">Save profile</button>
-              {profileError && <p className="form-error" role="alert">{profileError}</p>}
+              {profileError && (
+                <p className="form-error" id="profile-form-error" role="alert">{profileError}</p>
+              )}
+              {announcement === 'Profile saved.' && (
+                <p className="form-success" role="status">Profile saved locally.</p>
+              )}
             </form>
 
             {tracker.profile.age !== undefined && tracker.profile.age < 18 && (
