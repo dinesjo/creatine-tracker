@@ -238,8 +238,9 @@ a:hover {
   position: relative;
   display: grid;
   grid-template-rows: auto auto;
+  container-name: scene;
+  container-type: inline-size;
   margin-top: -18px;
-  overflow: hidden;
   background:
     linear-gradient(90deg, transparent 49.9%, rgba(224, 233, 229, 0.08) 50%, transparent 50.1%),
     linear-gradient(transparent 49.9%, rgba(224, 233, 229, 0.06) 50%, transparent 50.1%);
@@ -249,31 +250,7 @@ a:hover {
   position: relative;
   height: clamp(340px, 31vw, 430px);
   min-height: 340px;
-}
-
-.scene-frame::before,
-.scene-frame::after {
-  position: absolute;
-  z-index: 2;
-  width: 42px;
-  height: 42px;
-  border-color: var(--rule-strong);
-  content: "";
-  pointer-events: none;
-}
-
-.scene-frame::before {
-  top: 12%;
-  left: 4%;
-  border-top: 1px solid;
-  border-left: 1px solid;
-}
-
-.scene-frame::after {
-  right: 4%;
-  bottom: 12%;
-  border-right: 1px solid;
-  border-bottom: 1px solid;
+  overflow: hidden;
 }
 
 .scene-frame canvas {
@@ -458,6 +435,7 @@ a:hover {
 
 .legend-item > span {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .legend-item > strong {
@@ -728,6 +706,63 @@ a:hover {
   padding-left: 9px;
 }
 
+@container scene (max-width: 600px) {
+  .scene-summary {
+    grid-template-columns: 1fr;
+    margin: -2px 0 12px;
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .scene-summary-reading {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    border-right: 0;
+    padding-right: 0;
+    gap: 3px 12px;
+  }
+
+  .scene-summary-reading output {
+    justify-content: flex-end;
+  }
+
+  .scene-summary-reading small {
+    grid-column: 1 / -1;
+  }
+
+  .simulation-dock {
+    margin: 0 0 12px;
+    padding: 12px;
+    gap: 9px;
+  }
+
+  .dock-status-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .dock-impact {
+    text-align: left;
+  }
+
+  .dock-control-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .dock-log-button {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .dock-result-row {
+    display: grid;
+    gap: 3px;
+  }
+}
+
 .scene-fallback {
   display: grid;
   width: 100%;
@@ -832,7 +867,7 @@ a:hover {
 
 .estimate-strip {
   display: grid;
-  grid-template-columns: minmax(170px, 0.8fr) minmax(220px, 1.2fr) minmax(160px, 0.75fr);
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 0.75fr);
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
@@ -957,7 +992,14 @@ a:hover {
 
 .field {
   display: grid;
+  min-width: 0;
   gap: 7px;
+}
+
+.input-wrap,
+input,
+select {
+  min-width: 0;
 }
 
 .field label,
@@ -1464,11 +1506,14 @@ button:active:not(:disabled) {
   }
 
   .site-header {
+    flex-wrap: wrap;
     min-height: 72px;
+    padding: 12px 0;
     gap: 12px;
   }
 
   .header-meta {
+    margin-left: auto;
     font-size: 0.7rem;
     letter-spacing: 0.045em;
   }
@@ -1565,10 +1610,6 @@ button:active:not(:disabled) {
     gap: 3px;
   }
 
-  .scene-frame::after {
-    display: none;
-  }
-
   .estimate-strip {
     grid-template-columns: 1fr 1fr;
   }
@@ -1628,6 +1669,15 @@ button:active:not(:disabled) {
 
   .field-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dose-chart {
+    gap: 4px;
+  }
+
+  .dose-day-label {
+    font-size: 0.6rem;
+    letter-spacing: 0;
   }
 }
 
