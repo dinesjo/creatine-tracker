@@ -785,8 +785,8 @@ a:hover {
 
 .fallback-site {
   position: absolute;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #8fffd2;
   box-shadow: 0 0 0 1px #08100e, 0 0 6px rgba(143, 255, 210, 0.38);
@@ -794,15 +794,11 @@ a:hover {
 }
 
 .fallback-site.is-logged {
-  width: 7px;
-  height: 7px;
   background: #ff572f;
   box-shadow: 0 0 0 1px #08100e, 0 0 7px rgba(255, 87, 47, 0.5);
 }
 
 .fallback-site.is-preview {
-  width: 8px;
-  height: 8px;
   background: #ffe36e;
   box-shadow: 0 0 0 1px #08100e, 0 0 9px rgba(255, 227, 110, 0.62);
   outline: 1px solid #ffe36e;

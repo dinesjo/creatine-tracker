@@ -107,7 +107,6 @@ function App() {
   const [formError, setFormError] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const [pulseKey, setPulseKey] = useState(0)
-  const [pulseDoseG, setPulseDoseG] = useState(0)
   const [previewDoseG, setPreviewDoseG] = useState(() =>
     Math.min(estimate.remainingTodayG, previewSliderMax),
   )
@@ -274,7 +273,6 @@ function App() {
       setTracker(nextTracker)
 
       if (dateKey === estimate.todayKey) {
-        setPulseDoseG(grams)
         setPulseKey((current) => current + 1)
       }
       if (dateKey === estimate.todayKey) {
@@ -526,7 +524,6 @@ function App() {
                     previewSaturationPercent={previewEstimate.referenceScalePercent}
                     baselinePercent={CREATINE_MODEL.centralBaselineSaturationPercent}
                     pulseKey={pulseKey}
-                    pulseDoseG={pulseDoseG}
                     reducedMotion={reducedMotion}
                   />
                 </Suspense>
@@ -752,8 +749,9 @@ function App() {
             </div>
 
             <p className="model-note">
-              <strong>One symbolic dot = 1 mmol/kg dry muscle; two intake beads = 1 g.</strong>{' '}
-              Dots show the protocol estimate—not measured stores, particles, or absorption timing.
+              <strong>Each dot encodes 1 mmol/kg on the app’s total-creatine reference scale.</strong>{' '}
+              Colors show model states—not compounds. Dots are not molecules, binding sites,
+              measured tissue, or absorption timing.
             </p>
           </div>
 

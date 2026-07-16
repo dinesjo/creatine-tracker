@@ -16,12 +16,10 @@ type CreatineSceneProps = {
   previewSaturationPercent: number
   baselinePercent: number
   pulseKey: number
-  pulseDoseG: number
   reducedMotion: boolean
 }
 
 const SITE_COUNT = 160
-const MAX_INTAKE_BEADS = 100
 
 const COLORS = {
   baseline: new THREE.Color('#8fffd2'),
@@ -35,16 +33,8 @@ type Site = {
   position: [number, number, number]
 }
 
-type BeadPath = {
-  start: THREE.Vector3
-  control: THREE.Vector3
-  end: THREE.Vector3
-  delay: number
-}
-
 type PulseAnimation = {
   startedAt: number
-  paths: BeadPath[]
   activatedSiteStart: number
   activatedSiteEnd: number
 }
@@ -847,64 +837,13 @@ function writeInstance(
   mesh.setColorAt(index, color)
 }
 
-function makeBeadPaths(pulseKey: number, doseG: number): BeadPath[] {
-  // The logger is validated to 50 g. At 0.5 g resolution this is exactly two
-  // equal-size beads per gram, with no implication that they are retained.
-  const count = THREE.MathUtils.clamp(Math.round(doseG * 2), 0, MAX_INTAKE_BEADS)
-  const random = mulberry32(0x91b7 + pulseKey * 313 + Math.round(doseG * 10))
-  return Array.from({ length: count }, (_, index) => {
-    const lane = index - (count - 1) / 2
-    const start = new THREE.Vector3(
-      3.15 + random() * 1.05,
-      1.05 + lane * 0.045 + (random() - 0.5) * 0.42,
-      (random() - 0.5) * 1.45,
-    )
-    const end = new THREE.Vector3(
-      2.57,
-      (random() - 0.5) * 0.18,
-      (random() - 0.5) * 0.14,
-    )
-    return {
-      start,
-      control: new THREE.Vector3(
-        2.92 + random() * 0.28,
-        (start.y + end.y) * 0.52 + 0.38,
-        (start.z + end.z) * 0.5,
-      ),
-      end,
-      delay: count <= 1 ? 0 : (index / (count - 1)) * 0.42,
-    }
-  })
-}
-
-function quadraticPoint(path: BeadPath, progress: number, target: THREE.Vector3) {
-  const inverse = 1 - progress
-  target.set(
-    inverse * inverse * path.start.x +
-      2 * inverse * progress * path.control.x +
-      progress * progress * path.end.x,
-    inverse * inverse * path.start.y +
-      2 * inverse * progress * path.control.y +
-      progress * progress * path.end.y,
-    inverse * inverse * path.start.z +
-      2 * inverse * progress * path.control.z +
-      progress * progress * path.end.z,
-  )
-}
-
-type DoseContentsProps = CreatineSceneProps & {
-  feedbackHalo: React.RefObject<THREE.Mesh | null>
-}
-
 function DoseContents({
   currentSaturationPercent,
   previewSaturationPercent,
   baselinePercent,
   pulseKey,
-  pulseDoseG,
   reducedMotion,
-  feedbackHalo,
-}: DoseContentsProps) {
+}: CreatineSceneProps) {
   const sites = useMemo(createSites, [])
   const instanceColorBuffers = useMemo(() => ({
     solid: new Float32Array(SITE_COUNT * 3).fill(1),
@@ -918,9 +857,6 @@ function DoseContents({
   const glow = useRef<THREE.InstancedMesh>(null)
   const previewRing = useRef<THREE.InstancedMesh>(null)
   const wire = useRef<THREE.InstancedMesh>(null)
-  const beads = useRef<THREE.InstancedMesh>(null)
-  const entryGlow = useRef<THREE.Mesh>(null)
-  const perfusionRings = useRef<Array<THREE.Mesh | null>>([])
   const animation = useRef<PulseAnimation | null>(null)
   const lastPulseKey = useRef(pulseKey)
   const previousCurrentCount = useRef(
@@ -932,14 +868,8 @@ function DoseContents({
     ? THREE.MathUtils.clamp(0.043 * (390 / Math.max(size.width, 1)), 0.033, 0.052)
     : 0.0325
   const baselineCoreScale = siteCoreScale
-  const settledCoreScale = siteCoreScale * 1.28
-  const previewCoreScale = siteCoreScale * 1.44
-
-  useLayoutEffect(() => {
-    if (!beads.current) return
-    beads.current.count = 0
-    beads.current.instanceMatrix.needsUpdate = true
-  }, [])
+  const settledCoreScale = siteCoreScale
+  const previewCoreScale = siteCoreScale
 
   const syncSites = useCallback(() => {
     if (
@@ -976,14 +906,14 @@ function DoseContents({
       } else if (index < currentCount) {
         solidScale = settledCoreScale
         solidColor = COLORS.settled
-        outlineMultiplier = 1.24
-        glowMultiplier = 1.9
+        outlineMultiplier = 1.32
+        glowMultiplier = 2.15
       } else if (index < previewCount) {
         solidScale = previewCoreScale
         solidColor = COLORS.preview
-        outlineMultiplier = 1.26
-        glowMultiplier = 2.05
-        previewRingScale = solidScale * 1.72
+        outlineMultiplier = 1.3
+        glowMultiplier = 2.2
+        previewRingScale = siteCoreScale * 2.05
       } else {
         wireScale = siteCoreScale * 0.82
       }
@@ -1059,23 +989,6 @@ function DoseContents({
 
     const clearFeedback = () => {
       animation.current = null
-      if (beads.current) {
-        beads.current.count = 0
-        beads.current.instanceMatrix.needsUpdate = true
-      }
-      if (entryGlow.current) {
-        ;(entryGlow.current.material as THREE.MeshBasicMaterial).opacity = 0
-        entryGlow.current.visible = false
-      }
-      perfusionRings.current.forEach((ring) => {
-        if (!ring) return
-        ;(ring.material as THREE.MeshBasicMaterial).opacity = 0
-        ring.visible = false
-      })
-      if (feedbackHalo.current) {
-        ;(feedbackHalo.current.material as THREE.MeshBasicMaterial).opacity = 0
-        feedbackHalo.current.visible = false
-      }
       syncSites()
     }
 
@@ -1090,31 +1003,17 @@ function DoseContents({
       return
     }
 
-    if (!Number.isFinite(pulseDoseG) || pulseDoseG <= 0) {
-      clearFeedback()
-      invalidate()
-      return
-    }
-
     clearFeedback()
     animation.current = {
       startedAt: performance.now(),
-      paths: makeBeadPaths(pulseKey, pulseDoseG),
       activatedSiteStart: activationStart,
       activatedSiteEnd: nextCurrentCount,
     }
-    if (entryGlow.current) entryGlow.current.visible = true
-    perfusionRings.current.forEach((ring) => {
-      if (ring) ring.visible = true
-    })
-    if (feedbackHalo.current) feedbackHalo.current.visible = true
     invalidate()
   }, [
     baselinePercent,
     currentSaturationPercent,
-    feedbackHalo,
     invalidate,
-    pulseDoseG,
     pulseKey,
     reducedMotion,
     syncSites,
@@ -1125,61 +1024,6 @@ function DoseContents({
     if (!active) return
 
     const elapsed = performance.now() - active.startedAt
-    const beadProgress = THREE.MathUtils.clamp(elapsed / 1050, 0, 1)
-    const waveProgress = THREE.MathUtils.clamp((elapsed - 540) / 920, 0, 1)
-
-    if (beads.current) {
-      const visible = elapsed < 1120
-      beads.current.count = visible ? active.paths.length : 0
-
-      if (visible) {
-        const matrix = new THREE.Matrix4()
-        const point = new THREE.Vector3()
-        const scale = new THREE.Vector3().setScalar(0.068)
-        const quaternion = new THREE.Quaternion()
-
-        active.paths.forEach((path, index) => {
-          const delayed = THREE.MathUtils.clamp(
-            (beadProgress - path.delay) / Math.max(0.001, 1 - path.delay),
-            0,
-            1,
-          )
-          const eased = 1 - (1 - delayed) ** 3
-          quadraticPoint(path, eased, point)
-          matrix.compose(point, quaternion, scale)
-          beads.current!.setMatrixAt(index, matrix)
-        })
-      }
-      beads.current.instanceMatrix.needsUpdate = true
-    }
-
-    if (entryGlow.current) {
-      const material = entryGlow.current.material as THREE.MeshBasicMaterial
-      const pulse = elapsed < 1180 ? Math.sin(beadProgress * Math.PI) : 0
-      entryGlow.current.scale.setScalar(0.72 + pulse * 0.72)
-      material.opacity = pulse * 0.44
-    }
-
-    perfusionRings.current.forEach((ring, index) => {
-      if (!ring) return
-      const local = THREE.MathUtils.clamp(
-        waveProgress * 1.34 - index * 0.14,
-        0,
-        1,
-      )
-      ring.position.x = 2.34 - local * 4.68
-      const waveScale = 0.78 + Math.sin(local * Math.PI) * 0.32
-      ring.scale.set(waveScale * 0.92, waveScale * 1.08, waveScale)
-      ;(ring.material as THREE.MeshBasicMaterial).opacity =
-        Math.sin(local * Math.PI) * 0.52
-    })
-
-    if (feedbackHalo.current) {
-      const material = feedbackHalo.current.material as THREE.MeshBasicMaterial
-      const pulse = Math.sin(waveProgress * Math.PI)
-      feedbackHalo.current.scale.setScalar(1 + pulse * 0.055)
-      material.opacity = pulse * 0.24
-    }
 
     if (
       solid.current &&
@@ -1187,10 +1031,10 @@ function DoseContents({
       glow.current &&
       active.activatedSiteEnd > active.activatedSiteStart
     ) {
-      const activationProgress = THREE.MathUtils.clamp((elapsed - 670) / 560, 0, 1)
+      const activationProgress = THREE.MathUtils.clamp(elapsed / 640, 0, 1)
       const easedActivation = 1 - (1 - activationProgress) ** 3
       const bloom = Math.sin(activationProgress * Math.PI)
-      const coreScale = settledCoreScale * (0.28 + easedActivation * 0.72 + bloom * 0.36)
+      const coreScale = settledCoreScale * (0.32 + easedActivation * 0.68 + bloom * 0.18)
 
       for (
         let index = active.activatedSiteStart;
@@ -1202,14 +1046,14 @@ function DoseContents({
           outline.current,
           index,
           sites[index],
-          coreScale * 1.24,
+          coreScale * 1.32,
           COLORS.outline,
         )
         writeInstance(
           glow.current,
           index,
           sites[index],
-          settledCoreScale * (1.82 + bloom * 1.2),
+          settledCoreScale * (2.15 + bloom * 1.35),
           COLORS.settled,
         )
       }
@@ -1218,27 +1062,13 @@ function DoseContents({
       glow.current.instanceMatrix.needsUpdate = true
     }
 
-    if (elapsed >= 1650) {
+    if (elapsed >= 780) {
       animation.current = null
       syncSites()
-      if (beads.current) {
-        beads.current.count = 0
-        beads.current.instanceMatrix.needsUpdate = true
-      }
-      if (entryGlow.current) {
-        ;(entryGlow.current.material as THREE.MeshBasicMaterial).opacity = 0
-        entryGlow.current.visible = false
-      }
-      perfusionRings.current.forEach((ring) => {
-        if (!ring) return
-        ;(ring.material as THREE.MeshBasicMaterial).opacity = 0
-        ring.visible = false
-      })
-      if (feedbackHalo.current) {
-        ;(feedbackHalo.current.material as THREE.MeshBasicMaterial).opacity = 0
-        feedbackHalo.current.visible = false
-      }
+      return
     }
+
+    invalidate()
   })
 
   return (
@@ -1329,44 +1159,6 @@ function DoseContents({
           toneMapped={false}
         />
       </instancedMesh>
-
-      <instancedMesh
-        ref={beads}
-        args={[undefined, undefined, MAX_INTAKE_BEADS]}
-        frustumCulled={false}
-      >
-        <sphereGeometry args={[1, 10, 10]} />
-        <meshBasicMaterial color="#ffd166" toneMapped={false} />
-      </instancedMesh>
-      <mesh ref={entryGlow} position={[2.57, 0, 0]} visible={false}>
-        <sphereGeometry args={[0.22, 16, 16]} />
-        <meshBasicMaterial
-          color="#ffd166"
-          transparent
-          opacity={0}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          toneMapped={false}
-        />
-      </mesh>
-      {Array.from({ length: 4 }, (_, index) => (
-        <mesh
-          key={index}
-          ref={(node) => { perfusionRings.current[index] = node }}
-          rotation={[0, Math.PI / 2, 0]}
-          visible={false}
-        >
-          <torusGeometry args={[0.76, 0.025, 8, 48]} />
-          <meshBasicMaterial
-            color="#ff9b68"
-            transparent
-            opacity={0}
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
     </>
   )
 }
@@ -1393,7 +1185,6 @@ function Specimen(props: CreatineSceneProps) {
   const group = useRef<THREE.Group>(null)
   const shell = useRef<THREE.Mesh>(null)
   const interactionOutline = useRef<THREE.Mesh>(null)
-  const feedbackHalo = useRef<THREE.Mesh>(null)
   const targetRotation = useRef(new THREE.Euler(0.08, -0.16, -0.08))
   const interaction = useRef({
     hovered: false,
@@ -1608,7 +1399,7 @@ function Specimen(props: CreatineSceneProps) {
       <FiberStriations fibers={muscleFibers} />
       <EndomysiumDetail fibers={muscleFibers} />
       <CapillaryPaths fibers={muscleFibers} />
-      <DoseContents {...props} feedbackHalo={feedbackHalo} />
+      <DoseContents {...props} />
 
       <mesh ref={shell} geometry={sheathGeometry}>
         <meshStandardMaterial
@@ -1628,22 +1419,6 @@ function Specimen(props: CreatineSceneProps) {
           transparent
           opacity={0.65}
           side={THREE.DoubleSide}
-        />
-      </mesh>
-      <mesh
-        ref={feedbackHalo}
-        geometry={sheathGeometry}
-        scale={1.01}
-        visible={false}
-      >
-        <meshBasicMaterial
-          color="#ffb35b"
-          wireframe
-          transparent
-          opacity={0}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          toneMapped={false}
         />
       </mesh>
       <mesh ref={interactionOutline} geometry={sheathGeometry} scale={1.035}>
