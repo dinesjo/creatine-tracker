@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Profile } from "../domain/creatine";
 import {
   validateProfileInputs,
@@ -14,15 +14,28 @@ export function ProfileForm({
   onSave: (profile: Profile) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const [values, setValues] = useState({
-    weight: String(profile.weightKg),
-    target: String(profile.dailyTargetG),
-    muscle:
-      profile.skeletalMuscleMassKg === undefined
-        ? ""
-        : String(profile.skeletalMuscleMassKg),
-    timezone: profile.timezone,
-  });
+  const savedValues = useMemo(
+    () => ({
+      weight: String(profile.weightKg),
+      target: String(profile.dailyTargetG),
+      muscle:
+        profile.skeletalMuscleMassKg === undefined
+          ? ""
+          : String(profile.skeletalMuscleMassKg),
+      timezone: profile.timezone,
+    }),
+    [
+      profile.weightKg,
+      profile.dailyTargetG,
+      profile.skeletalMuscleMassKg,
+      profile.timezone,
+    ],
+  );
+  const baseline = useRef(savedValues);
+  const [values, setValues] = useState(savedValues);
+  const [externalChange, setExternalChange] = useState(false);
+  const same = (a: typeof savedValues, b: typeof savedValues) =>
+    (Object.keys(a) as ProfileField[]).every((key) => a[key] === b[key]);
   const [error, setError] = useState<{
     field: ProfileField;
     message: string;
@@ -46,22 +59,20 @@ export function ProfileForm({
     onDirtyChange,
   ]);
   useEffect(() => {
-    setValues({
-      weight: String(profile.weightKg),
-      target: String(profile.dailyTargetG),
-      muscle:
-        profile.skeletalMuscleMassKg === undefined
-          ? ""
-          : String(profile.skeletalMuscleMassKg),
-      timezone: profile.timezone,
-    });
-    setError(null);
-  }, [
-    profile.weightKg,
-    profile.dailyTargetG,
-    profile.skeletalMuscleMassKg,
-    profile.timezone,
-  ]);
+    if (same(savedValues, baseline.current)) {
+      if (same(values, savedValues)) setExternalChange(false);
+      return;
+    }
+    const preserve =
+      !same(values, baseline.current) && !same(values, savedValues);
+    baseline.current = savedValues;
+    if (preserve) setExternalChange(true);
+    else {
+      setValues(savedValues);
+      setError(null);
+      setExternalChange(false);
+    }
+  }, [savedValues, values]);
   const zones = useMemo(() => {
     try {
       return [
@@ -117,9 +128,29 @@ export function ProfileForm({
       timezone: result.profile.timezone,
     });
     setError(null);
+    setExternalChange(false);
   }
   return (
     <form onSubmit={submit} className="settings-form" noValidate>
+      {externalChange && (
+        <div className="draft-notice" role="status">
+          <p>
+            Your saved routine changed while you were editing. Your draft is
+            still here.
+          </p>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setValues(savedValues);
+              setError(null);
+              setExternalChange(false);
+            }}
+          >
+            Load saved routine <Icon name="arrow" size={15} />
+          </button>
+        </div>
+      )}
       <div className="settings-row">
         <div>
           <label htmlFor="target">Daily creatine goal</label>

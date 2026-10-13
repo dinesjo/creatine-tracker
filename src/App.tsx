@@ -970,26 +970,54 @@ export default function App() {
         {view === "settings" && (
           <>
             <div className="settings-layout">
-              <section className="paper settings-card">
-                <h2>Your routine</h2>
-                <ProfileForm
+              <div className="settings-main">
+                <section className="paper settings-card">
+                  <h2>Your routine</h2>
+                  <ProfileForm
+                    profile={tracker.profile}
+                    onDirtyChange={setProfileDirty}
+                    onSave={(profile) => {
+                      update((state) => ({
+                        ...state,
+                        profile: {
+                          ...state.profile,
+                          weightKg: profile.weightKg,
+                          dailyTargetG: profile.dailyTargetG,
+                          skeletalMuscleMassKg: profile.skeletalMuscleMassKg,
+                          timezone: profile.timezone,
+                        },
+                      }));
+                      notify("Preferences updated.");
+                    }}
+                  />
+                </section>
+
+                <ProteinSettings
                   profile={tracker.profile}
-                  onDirtyChange={setProfileDirty}
-                  onSave={(profile) => {
+                  onDirtyChange={setProteinDirty}
+                  onChange={(protein) => {
                     update((state) => ({
                       ...state,
-                      profile: {
-                        ...state.profile,
-                        weightKg: profile.weightKg,
-                        dailyTargetG: profile.dailyTargetG,
-                        skeletalMuscleMassKg: profile.skeletalMuscleMassKg,
-                        timezone: profile.timezone,
-                      },
+                      profile: { ...state.profile, protein },
                     }));
-                    notify("Preferences updated.");
+                    notify("Protein preferences updated.");
                   }}
                 />
-              </section>
+                <DataTools
+                  tracker={tracker}
+                  todayKey={estimate.todayKey}
+                  notify={notify}
+                  onImport={(incoming, mode) => {
+                    update((state) =>
+                      mode === "merge"
+                        ? mergeBackup(state, incoming)
+                        : incoming,
+                    );
+                    setUndo(null);
+                  }}
+                />
+                {import.meta.env.PROD && <InstallCard pwa={pwa} />}
+              </div>
               <aside className="paper privacy-card">
                 <Icon name="settings" size={24} />
                 <h2>Yours, on this device.</h2>
@@ -1006,29 +1034,6 @@ export default function App() {
                 </span>
               </aside>
             </div>
-            <ProteinSettings
-              profile={tracker.profile}
-              onDirtyChange={setProteinDirty}
-              onChange={(protein) => {
-                update((state) => ({
-                  ...state,
-                  profile: { ...state.profile, protein },
-                }));
-                notify("Protein preferences updated.");
-              }}
-            />
-            <DataTools
-              tracker={tracker}
-              todayKey={estimate.todayKey}
-              notify={notify}
-              onImport={(incoming, mode) => {
-                update((state) =>
-                  mode === "merge" ? mergeBackup(state, incoming) : incoming,
-                );
-                setUndo(null);
-              }}
-            />
-            <InstallCard pwa={pwa} />
           </>
         )}
         <footer className="app-footer">

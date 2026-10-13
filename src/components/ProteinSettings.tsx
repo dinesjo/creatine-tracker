@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Profile } from "../domain/creatine";
 import { DEFAULT_PROTEIN_GOAL_G } from "../domain/protein";
 import { Icon } from "./Icon";
@@ -15,10 +15,23 @@ export function ProteinSettings({
   const savedGoal = profile.protein?.dailyTargetG ?? DEFAULT_PROTEIN_GOAL_G;
   const [goal, setGoal] = useState(String(savedGoal)),
     [error, setError] = useState("");
+  const previousGoal = useRef(String(savedGoal));
+  const [externalChange, setExternalChange] = useState(false);
   useEffect(() => {
-    setGoal(String(savedGoal));
-    setError("");
-  }, [savedGoal]);
+    const incoming = String(savedGoal);
+    if (incoming === previousGoal.current) {
+      if (goal === incoming) setExternalChange(false);
+      return;
+    }
+    if (goal !== previousGoal.current && goal !== incoming)
+      setExternalChange(true);
+    else {
+      setGoal(incoming);
+      setError("");
+      setExternalChange(false);
+    }
+    previousGoal.current = incoming;
+  }, [savedGoal, goal]);
   useEffect(() => {
     onDirtyChange(enabled && goal !== String(savedGoal));
   }, [enabled, goal, savedGoal, onDirtyChange]);
@@ -29,11 +42,13 @@ export function ProteinSettings({
     );
     if (!Number.isFinite(amount) || amount < 20 || amount > 500) {
       setError("Choose a protein goal between 20 and 500 grams.");
+      document.getElementById("protein-goal")?.focus();
       return;
     }
     onChange({ enabled, dailyTargetG: amount });
     setGoal(String(amount));
     setError("");
+    setExternalChange(false);
   }
   return (
     <section className="paper protein-settings">
@@ -62,6 +77,22 @@ export function ProteinSettings({
       </label>
       {enabled && (
         <form onSubmit={save} noValidate>
+          {externalChange && (
+            <div className="draft-notice" role="status">
+              <p>Your saved protein goal changed. Your draft is still here.</p>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setGoal(String(savedGoal));
+                  setError("");
+                  setExternalChange(false);
+                }}
+              >
+                Load saved goal <Icon name="arrow" size={15} />
+              </button>
+            </div>
+          )}
           <div className="settings-row">
             <div>
               <label htmlFor="protein-goal">Daily protein goal</label>

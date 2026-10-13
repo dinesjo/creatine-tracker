@@ -2133,3 +2133,55 @@ h2 {
     margin-right: 0;
   }
 }
+.settings-main {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.settings-main > .paper {
+  margin-bottom: 0;
+  max-width: none;
+}
+.draft-notice {
+  margin: 18px 0 4px;
+  padding: 14px 16px;
+  background: #eaf0df;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.draft-notice .text-button {
+  padding: 8px 0 0;
+  min-height: 44px;
+  justify-content: start;
+}
+@media (max-width: 700px) {
+  .settings-main {
+    gap: 18px;
+  }
+}
+@media (max-width: 480px) {
+  .settings-row:not(.timezone-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 8px 16px;
+  }
+  .settings-row:not(.timezone-row) > div:first-child {
+    display: contents;
+  }
+  .settings-row:not(.timezone-row) label {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+  .settings-row:not(.timezone-row) p {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    max-width: none;
+    margin-top: 0;
+  }
+  .settings-row:not(.timezone-row) .input-unit {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
