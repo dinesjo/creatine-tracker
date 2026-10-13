@@ -1,6 +1,12 @@
 import type { PwaState } from "../hooks/usePwa";
 import { CoreMark, Icon } from "./Icon";
-export function InstallCard({ pwa }: { pwa: PwaState }) {
+export function InstallCard({
+  pwa,
+  persistent,
+}: {
+  pwa: PwaState;
+  persistent: boolean;
+}) {
   return (
     <section className="paper install-card">
       <div className="install-mark">
@@ -14,7 +20,9 @@ export function InstallCard({ pwa }: { pwa: PwaState }) {
         </h2>
         <p>
           {pwa.offlineAvailable
-            ? "This app is available offline. Logs continue to save on this device."
+            ? persistent
+              ? "This app is available offline. Logs continue to save on this device."
+              : "Offline access is ready. Export a backup to keep temporary entries."
             : pwa.failed
               ? "This browser could not enable offline access. Your journal still works while the app is open."
               : "Open Core online once to prepare the app for offline use."}

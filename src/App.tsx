@@ -23,7 +23,7 @@ import { CoreMark, Icon } from "./components/Icon";
 import { ProfileForm } from "./components/ProfileForm";
 import { Modal } from "./components/Modal";
 import { DataTools } from "./components/DataTools";
-import { mergeBackup } from "./storage/backup";
+import { mergeBackup, createBackup, downloadText } from "./storage/backup";
 import { useNavigation, type View } from "./hooks/useNavigation";
 import { usePwa } from "./hooks/usePwa";
 import { InstallCard } from "./components/InstallCard";
@@ -313,7 +313,8 @@ function Guide({ tracker }: { tracker: TrackerState }) {
 }
 export default function App() {
   const pwa = usePwa();
-  const { tracker, update, storageStatus, recoverStorage } = useTracker();
+  const { tracker, update, saving, storageStatus, recoverStorage } =
+    useTracker();
   const now = useLiveNow();
   const reducedMotion = useReducedMotion();
   const estimate = useMemo(
@@ -338,6 +339,7 @@ export default function App() {
   >(null);
   const [message, setMessage] = useState("");
   const [profileDirty, setProfileDirty] = useState(false);
+  const [backupDirty, setBackupDirty] = useState(false);
   const [proteinDirty, setProteinDirty] = useState(false);
   const [undo, setUndo] = useState<null | {
     dateKey: string;
@@ -388,6 +390,7 @@ export default function App() {
     setError("");
     setProfileDirty(false);
     setProteinDirty(false);
+    setBackupDirty(false);
   }, [view]);
   function notify(text: string) {
     setMessage(text);
@@ -424,7 +427,11 @@ export default function App() {
     setAmount(String(grams));
     setError("");
   }
-  function commitDose(grams: number, date: string, kind: LogKind = "creatine") {
+  async function commitDose(
+    grams: number,
+    date: string,
+    kind: LogKind = "creatine",
+  ) {
     if (!isDateKey(date) || date > estimate.todayKey) {
       setError("Choose today or a past date.");
       setErrorField("date");
@@ -439,7 +446,7 @@ export default function App() {
       return false;
     }
     try {
-      update((state) => {
+      await update((state) => {
         const before =
           (kind === "protein" ? (state.proteinDoses ?? []) : state.doses).find(
             (dose) => dose.dateKey === date,
@@ -483,40 +490,67 @@ export default function App() {
       return false;
     }
   }
-  function remove(date: string, kind: LogKind = "creatine") {
-    update((state) => {
-      const key = kind === "protein" ? "proteinDoses" : "doses";
-      const removed = (state[key] ?? []).find((dose) => dose.dateKey === date);
-      if (!removed) return state;
-      setUndo({ dateKey: date, before: removed.grams, after: 0, kind });
-      return {
-        ...state,
-        [key]: (state[key] ?? []).filter((dose) => dose.dateKey !== date),
-      };
-    });
-    notify("Entry removed. You can undo this.");
+  async function remove(date: string, kind: LogKind = "creatine") {
+    let removedEntry = false;
+    try {
+      await update((state) => {
+        const key = kind === "protein" ? "proteinDoses" : "doses";
+        const removed = (state[key] ?? []).find(
+          (dose) => dose.dateKey === date,
+        );
+        if (!removed) return state;
+        removedEntry = true;
+        setUndo({ dateKey: date, before: removed.grams, after: 0, kind });
+        return {
+          ...state,
+          [key]: (state[key] ?? []).filter((dose) => dose.dateKey !== date),
+        };
+      });
+      notify(
+        removedEntry
+          ? "Entry removed. You can undo this."
+          : "That entry has already been removed.",
+      );
+    } catch (reason) {
+      notify(
+        reason instanceof Error
+          ? reason.message
+          : "Could not remove this entry.",
+      );
+    }
   }
-  function undoChange() {
+  async function undoChange() {
     if (!undo) return;
     let restored = false;
-    update((state) => {
-      const key = undo.kind === "protein" ? "proteinDoses" : "doses";
-      if (
-        ((state[key] ?? []).find((dose) => dose.dateKey === undo.dateKey)
-          ?.grams ?? 0) !== undo.after
-      )
-        return state;
-      restored = true;
-      return {
-        ...state,
-        [key]: [
-          ...(state[key] ?? []).filter((dose) => dose.dateKey !== undo.dateKey),
-          ...(undo.before > 0
-            ? [{ dateKey: undo.dateKey, grams: undo.before }]
-            : []),
-        ].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
-      };
-    });
+    try {
+      await update((state) => {
+        const key = undo.kind === "protein" ? "proteinDoses" : "doses";
+        if (
+          ((state[key] ?? []).find((dose) => dose.dateKey === undo.dateKey)
+            ?.grams ?? 0) !== undo.after
+        )
+          return state;
+        restored = true;
+        return {
+          ...state,
+          [key]: [
+            ...(state[key] ?? []).filter(
+              (dose) => dose.dateKey !== undo.dateKey,
+            ),
+            ...(undo.before > 0
+              ? [{ dateKey: undo.dateKey, grams: undo.before }]
+              : []),
+          ].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
+        };
+      });
+    } catch (reason) {
+      notify(
+        reason instanceof Error
+          ? reason.message
+          : "Could not undo this change.",
+      );
+      return;
+    }
     setUndo(null);
     notify(
       restored
@@ -605,7 +639,9 @@ export default function App() {
       <main id="main" ref={mainRef} tabIndex={-1}>
         {pwa.offline && (
           <p className="offline-notice" role="status">
-            You’re offline. Your entries still save on this device.
+            {storageStatus === "saved"
+              ? "You’re offline. Your entries still save on this device."
+              : "You’re offline. Export a backup to keep temporary entries."}
           </p>
         )}
         {pwa.needRefresh && (
@@ -617,14 +653,20 @@ export default function App() {
                   : "A new version of Core is available."}
               </strong>
               <p>
-                {profileDirty || proteinDirty || logDate !== null
+                {profileDirty || proteinDirty || backupDirty || logDate !== null
                   ? "Save or close your unfinished edits before updating."
                   : "Your saved journal will be kept when you update."}
               </p>
             </div>
             <button
               className="button primary small"
-              disabled={profileDirty || proteinDirty || logDate !== null}
+              disabled={
+                saving ||
+                profileDirty ||
+                proteinDirty ||
+                backupDirty ||
+                logDate !== null
+              }
               onClick={() => void pwa.update()}
             >
               Update app
@@ -744,6 +786,7 @@ export default function App() {
                   <button
                     type="button"
                     className={`button ${complete ? "secondary" : "primary"} log-primary`}
+                    disabled={saving}
                     onClick={() => {
                       if (complete) openLog();
                       else
@@ -979,6 +1022,7 @@ export default function App() {
                         <button
                           className="icon-button remove-button"
                           onClick={() => remove(dose.dateKey, journalKind)}
+                          disabled={saving}
                           aria-label={`Remove ${number(dose.grams)} g on ${formatDateKey(dose.dateKey, "en-GB")}`}
                         >
                           <Icon name="close" size={16} />
@@ -1010,8 +1054,9 @@ export default function App() {
                   <ProfileForm
                     profile={tracker.profile}
                     onDirtyChange={setProfileDirty}
-                    onSave={(profile) => {
-                      update((state) => ({
+                    saving={saving}
+                    onSave={async (profile) => {
+                      await update((state) => ({
                         ...state,
                         profile: {
                           ...state.profile,
@@ -1029,8 +1074,27 @@ export default function App() {
                 <ProteinSettings
                   profile={tracker.profile}
                   onDirtyChange={setProteinDirty}
-                  onChange={(protein) => {
-                    update((state) => ({
+                  saving={saving}
+                  onToggle={async (enabled) => {
+                    await update((state) => ({
+                      ...state,
+                      profile: {
+                        ...state.profile,
+                        protein: {
+                          enabled,
+                          dailyTargetG:
+                            state.profile.protein?.dailyTargetG ?? 120,
+                        },
+                      },
+                    }));
+                    notify(
+                      enabled
+                        ? "Protein tracking enabled."
+                        : "Protein tracking hidden.",
+                    );
+                  }}
+                  onChange={async (protein) => {
+                    await update((state) => ({
                       ...state,
                       profile: { ...state.profile, protein },
                     }));
@@ -1041,16 +1105,29 @@ export default function App() {
                   tracker={tracker}
                   todayKey={estimate.todayKey}
                   notify={notify}
-                  onImport={(incoming, mode) => {
-                    update((state) =>
-                      mode === "merge"
-                        ? mergeBackup(state, incoming)
-                        : incoming,
-                    );
+                  saving={saving}
+                  onDirtyChange={setBackupDirty}
+                  onImport={async (incoming, mode) => {
+                    await update((state) => {
+                      const next =
+                        mode === "merge"
+                          ? mergeBackup(state, incoming)
+                          : incoming;
+                      downloadText(
+                        createBackup(state),
+                        `core-before-import-${estimate.todayKey}.json`,
+                      );
+                      return next;
+                    });
                     setUndo(null);
                   }}
                 />
-                {import.meta.env.PROD && <InstallCard pwa={pwa} />}
+                {import.meta.env.PROD && (
+                  <InstallCard
+                    pwa={pwa}
+                    persistent={storageStatus === "saved"}
+                  />
+                )}
               </div>
               <aside className="paper privacy-card">
                 <Icon name="settings" size={24} />
@@ -1098,7 +1175,11 @@ export default function App() {
           <Icon name="check" size={18} />
           <span>{message}</span>
           {undo && (
-            <button type="button" onClick={undoChange}>
+            <button
+              type="button"
+              onClick={() => void undoChange()}
+              disabled={saving}
+            >
               Undo
             </button>
           )}
@@ -1262,8 +1343,8 @@ export default function App() {
                 {error}
               </p>
             )}
-            <button className="button primary" type="submit">
-              {editing ? "Save daily total" : "Save entry"}
+            <button className="button primary" type="submit" disabled={saving}>
+              {saving ? "Saving…" : editing ? "Save daily total" : "Save entry"}
               <Icon name="check" size={18} />
             </button>
             <p className="modal-footnote" id="dose-footnote">

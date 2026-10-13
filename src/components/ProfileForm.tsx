@@ -9,9 +9,11 @@ export function ProfileForm({
   profile,
   onSave,
   onDirtyChange,
+  saving = false,
 }: {
   profile: Profile;
-  onSave: (profile: Profile) => void;
+  onSave: (profile: Profile) => Promise<void>;
+  saving?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const savedValues = useMemo(
@@ -33,6 +35,7 @@ export function ProfileForm({
   );
   const baseline = useRef(savedValues);
   const [values, setValues] = useState(savedValues);
+  const [saveError, setSaveError] = useState("");
   const [externalChange, setExternalChange] = useState(false);
   const same = (a: typeof savedValues, b: typeof savedValues) =>
     (Object.keys(a) as ProfileField[]).every((key) => a[key] === b[key]);
@@ -98,12 +101,13 @@ export function ProfileForm({
   }, [profile.timezone]);
   function change(field: ProfileField, value: string) {
     setValues((current) => ({ ...current, [field]: value }));
+    setSaveError("");
     if (error?.field === field) setError(null);
   }
   function described(field: ProfileField) {
     return `${field}-help${error?.field === field ? " profile-form-error" : ""}`;
   }
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const result = validateProfileInputs(profile, {
@@ -117,7 +121,17 @@ export function ProfileForm({
       document.getElementById(result.field)?.focus();
       return;
     }
-    onSave(result.profile);
+    try {
+      await onSave(result.profile);
+    } catch (reason) {
+      setSaveError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not update your routine.",
+      );
+      return;
+    }
+    setSaveError("");
     setValues({
       weight: String(result.profile.weightKg),
       target: String(result.profile.dailyTargetG),
@@ -259,8 +273,13 @@ export function ProfileForm({
           {error.message}
         </p>
       )}
-      <button type="submit" className="button primary">
-        Save changes
+      {saveError && (
+        <p role="alert" className="form-error">
+          {saveError}
+        </p>
+      )}
+      <button type="submit" className="button primary" disabled={saving}>
+        {saving ? "Saving…" : "Save changes"}
         <Icon name="check" size={18} />
       </button>
     </form>

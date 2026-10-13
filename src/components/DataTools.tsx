@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { TrackerState } from "../domain/creatine";
 import {
   createBackup,
@@ -16,10 +16,17 @@ export function DataTools({
   todayKey,
   onImport,
   notify,
+  saving = false,
+  onDirtyChange,
 }: {
   tracker: TrackerState;
   todayKey: string;
-  onImport: (incoming: TrackerState, mode: "merge" | "replace") => void;
+  onImport: (
+    incoming: TrackerState,
+    mode: "merge" | "replace",
+  ) => Promise<void>;
+  saving?: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   notify: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -27,6 +34,9 @@ export function DataTools({
   const [mode, setMode] = useState<"merge" | "replace">("merge");
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
+  useEffect(() => {
+    onDirtyChange(reading || incoming !== null);
+  }, [reading, incoming, onDirtyChange]);
   function exportJson() {
     try {
       downloadText(createBackup(tracker), `core-backup-${todayKey}.json`);
@@ -68,19 +78,15 @@ export function DataTools({
     incoming?.proteinDoses?.filter((dose) =>
       tracker.proteinDoses?.some((current) => current.dateKey === dose.dateKey),
     ).length ?? 0;
-  function restore() {
+  async function restore() {
     if (!incoming) return;
     try {
       if (mode === "merge") mergeBackup(tracker, incoming);
-      // Preserve a recoverable copy before either kind of import.
-      downloadText(
-        createBackup(tracker),
-        `core-before-import-${todayKey}.json`,
-      );
-      onImport(incoming, mode);
+      // The caller creates a recovery copy from the latest locked snapshot.
+      await onImport(incoming, mode);
       setIncoming(null);
       setError("");
-      notify("Backup imported. A copy of your previous data was downloaded.");
+      notify("Backup imported. The recovery-copy download was started.");
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -105,7 +111,7 @@ export function DataTools({
         <button
           className="button secondary"
           type="button"
-          disabled={reading}
+          disabled={reading || saving}
           onClick={() => input.current?.click()}
         >
           {reading ? "Reading backup…" : "Import backup"}
@@ -199,7 +205,8 @@ export function DataTools({
           <button
             type="button"
             className="button primary import-submit"
-            onClick={restore}
+            onClick={() => void restore()}
+            disabled={saving}
           >
             {mode === "merge" ? "Add missing entries" : "Replace from backup"}
             <Icon name="check" size={18} />

@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 73 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 83 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -43,3 +43,5 @@ Settings now shares one aligned content column and gives narrow screens full-wid
 Calculation hardening treats floating-point sums near the 2 g and 3 g anchors consistently, accepts exact cap totals despite addition noise, and keeps projections read-only at the 5,000-day limit. Tiny positive quantities display as less than 0.001 g instead of zero. Browser verified field-specific dose errors and a held Enter submission producing exactly one tiny entry, then undo.
 
 The journal now includes a Monday-first monthly calendar with recorded-only sums, direct editing/backdating, and arrow/Home/End keyboard navigation. Browser checked an October-to-September keyboard boundary, focus restoration after a dialog, a 3.5 g backdated entry and undo, independent protein totals, and 320 px/mobile plus desktop layouts.
+
+Storage mutations now await a shared exclusive Web Lock where available, read the latest saved snapshot inside the operation, and retain the previous snapshot for an import recovery download. Tests cover stale snapshots, conflicting totals, cleared/unreadable data, write failures and stalled locks. Browser confirmed asynchronous creatine/protein logs and undo, profile saves, protein visibility, a stale edit rejection after a second tab changed the total, and a clean production origin starting empty and retaining its first 5 g entry through reload. The lazy anatomy panel now reserves its measured space to prevent loading layout shifts.

@@ -104,6 +104,8 @@ Creatine monohydrate is the most studied form. This app is educational and is no
 
 There is no account, API, analytics integration, or cloud database in this version. Profile and dated creatine/protein history are saved as a versioned object under `creatine-tracker:state` in browser `localStorage`.
 
+Current app versions serialize writes from tabs with the same origin using an exclusive Web Lock when the browser permits it. Each change reads the latest saved snapshot before validating and writing; stale edits are rejected. Browsers without this API use a fresh-read fallback, which is best effort rather than an atomic guarantee. Older open app versions do not participate in the lock. A stalled lock request ends after three seconds without applying the change.
+
 That means:
 
 - Data stays on the current browser origin and is not synchronized between browsers or devices.

@@ -6,9 +6,13 @@ export function ProteinSettings({
   profile,
   onChange,
   onDirtyChange,
+  onToggle,
+  saving = false,
 }: {
   profile: Profile;
-  onChange: (protein: NonNullable<Profile["protein"]>) => void;
+  onChange: (protein: NonNullable<Profile["protein"]>) => Promise<void>;
+  onToggle: (enabled: boolean) => Promise<void>;
+  saving?: boolean;
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const enabled = profile.protein?.enabled ?? false;
@@ -35,7 +39,7 @@ export function ProteinSettings({
   useEffect(() => {
     onDirtyChange(enabled && goal !== String(savedGoal));
   }, [enabled, goal, savedGoal, onDirtyChange]);
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const amount = Number(
       new FormData(event.currentTarget).get("protein-goal"),
@@ -45,7 +49,16 @@ export function ProteinSettings({
       document.getElementById("protein-goal")?.focus();
       return;
     }
-    onChange({ enabled, dailyTargetG: amount });
+    try {
+      await onChange({ enabled, dailyTargetG: amount });
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not update your protein goal.",
+      );
+      return;
+    }
     setGoal(String(amount));
     setError("");
     setExternalChange(false);
@@ -65,16 +78,29 @@ export function ProteinSettings({
           role="switch"
           aria-label="Enable protein tracking"
           checked={enabled}
-          onChange={(event) => {
-            onChange({
-              enabled: event.target.checked,
-              dailyTargetG: savedGoal,
-            });
-            if (!event.target.checked) setGoal(String(savedGoal));
+          disabled={saving}
+          onChange={async (event) => {
+            const nextEnabled = event.target.checked;
+            try {
+              await onToggle(nextEnabled);
+              if (!nextEnabled) setGoal(String(savedGoal));
+              setError("");
+            } catch (reason) {
+              setError(
+                reason instanceof Error
+                  ? reason.message
+                  : "Could not change protein tracking.",
+              );
+            }
           }}
         />
         <span className="toggle-shape" aria-hidden="true" />
       </label>
+      {error && !enabled && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
       {enabled && (
         <form onSubmit={save} noValidate>
           {externalChange && (
@@ -127,8 +153,8 @@ export function ProteinSettings({
               {error}
             </p>
           )}
-          <button className="button secondary" type="submit">
-            Save protein goal
+          <button className="button secondary" type="submit" disabled={saving}>
+            {saving ? "Saving…" : "Save protein goal"}
             <Icon name="check" size={16} />
           </button>
         </form>
