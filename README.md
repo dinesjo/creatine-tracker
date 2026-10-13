@@ -108,7 +108,7 @@ That means:
 - Clearing site data, using a private window, or changing to a different domain can make the history unavailable.
 - If browser storage is blocked or full, the app continues in memory for that tab and warns that changes will not survive a reload.
 - If saved data is corrupt, invalid, or from an unsupported future version, the app preserves that raw value and pauses persistence instead of silently overwriting it. Replacing it requires explicit confirmation in the recovery notice.
-- There is currently no export, import, account recovery, or backup feature.
+- Settings provides a portable JSON backup and a chronological CSV export. JSON import validates the entire file before applying it, defaults to adding missing dates without double-counting overlaps, and lets you explicitly replace the profile and history. A backup of the previous state downloads before an import.
 - A hosting provider can still receive ordinary web-request metadata when serving the static files; it does not receive the tracker state from this application code.
 
 ## Static deployment

@@ -23,6 +23,8 @@ import { useTracker } from "./hooks/useTracker";
 import { useLiveNow, useReducedMotion } from "./hooks/usePreferences";
 import { CoreMark, Icon } from "./components/Icon";
 import { Modal } from "./components/Modal";
+import { DataTools } from "./components/DataTools";
+import { mergeBackup } from "./storage/backup";
 const CreatineScene = lazy(() =>
   import("./components/CreatineScene").then((module) => ({
     default: module.CreatineScene,
@@ -403,6 +405,7 @@ export default function App() {
     [],
   );
   const progress = Math.round(estimate.fillFraction * 100);
+  const saturated = estimate.fillFraction >= 1 - 1e-9;
   const complete = estimate.remainingTodayG === 0;
   const hasHistory = tracker.doses.some(
     (dose) => dose.dateKey <= estimate.todayKey,
@@ -610,12 +613,12 @@ export default function App() {
               : view === "history"
                 ? "The journal."
                 : view === "guide"
-                  ? "A little understanding."
+                  ? "Understand creatine."
                   : "Your preferences."}
           </h1>
           <p>
             {view === "today"
-              ? "One small habit. A stronger foundation."
+              ? "A simple record of your daily creatine."
               : view === "history"
                 ? "A simple record of what you actually take."
                 : view === "guide"
@@ -700,19 +703,12 @@ export default function App() {
                     {error}
                   </p>
                 )}
-                <div className="daily-footer">
-                  <span>Daily goal</span>
-                  <button type="button" onClick={() => navigate("settings")}>
-                    {number(tracker.profile.dailyTargetG)} g{" "}
-                    <Icon name="settings" size={15} />
-                  </button>
-                </div>
               </section>
               <section className="anatomy-card" aria-labelledby="anatomy-title">
                 <div className="anatomy-heading">
                   <div>
                     <p className="eyebrow">Beneath the surface</p>
-                    <h2 id="anatomy-title">Built over time.</h2>
+                    <h2 id="anatomy-title">Inside the muscle.</h2>
                   </div>
                   <button
                     className="icon-button"
@@ -750,14 +746,14 @@ export default function App() {
                     <span>
                       {!hasHistory
                         ? "Your first entry starts the estimate"
-                        : progress === 100
+                        : saturated
                           ? "Maintenance phase"
                           : `~${estimate.routineDaysRemaining} dose days to model ceiling`}
                     </span>
                     <p>
                       {!hasHistory
                         ? "Starting muscle stores are unknown."
-                        : progress === 100
+                        : saturated
                           ? "Keep your chosen routine."
                           : `With your ${number(tracker.profile.dailyTargetG)} g daily routine.`}
                     </p>
@@ -864,33 +860,46 @@ export default function App() {
         )}
         {view === "guide" && <Guide tracker={tracker} />}
         {view === "settings" && (
-          <div className="settings-layout">
-            <section className="paper settings-card">
-              <h2>Your routine</h2>
-              <ProfileForm
-                profile={tracker.profile}
-                onSave={(profile) => {
-                  update((state) => ({ ...state, profile }));
-                  notify("Preferences saved.");
-                }}
-              />
-            </section>
-            <aside className="paper privacy-card">
-              <Icon name="settings" size={24} />
-              <h2>Yours, on this device.</h2>
-              <p>
-                No account. No analytics. Your profile and journal are saved
-                only in this browser.
-              </p>
-              <p>
-                Clearing site data or switching browsers will remove access to
-                this history. Storage is specific to this app’s address.
-              </p>
-              <span className="quiet">
-                Calendar: {tracker.profile.timezone}
-              </span>
-            </aside>
-          </div>
+          <>
+            <div className="settings-layout">
+              <section className="paper settings-card">
+                <h2>Your routine</h2>
+                <ProfileForm
+                  profile={tracker.profile}
+                  onSave={(profile) => {
+                    update((state) => ({ ...state, profile }));
+                    notify("Preferences saved.");
+                  }}
+                />
+              </section>
+              <aside className="paper privacy-card">
+                <Icon name="settings" size={24} />
+                <h2>Yours, on this device.</h2>
+                <p>
+                  No account. No analytics. Your profile and journal are saved
+                  only in this browser.
+                </p>
+                <p>
+                  Clearing site data or switching browsers will remove access to
+                  this history. Storage is specific to this app’s address.
+                </p>
+                <span className="quiet">
+                  Calendar: {tracker.profile.timezone}
+                </span>
+              </aside>
+            </div>
+            <DataTools
+              tracker={tracker}
+              todayKey={estimate.todayKey}
+              notify={notify}
+              onImport={(incoming, mode) => {
+                update((state) =>
+                  mode === "merge" ? mergeBackup(state, incoming) : incoming,
+                );
+                setUndo(null);
+              }}
+            />
+          </>
         )}
         <footer className="app-footer">
           <span>Creatine Core</span>
