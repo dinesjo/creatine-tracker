@@ -1,1116 +1,1022 @@
 import {
-  type CSSProperties,
-  type FormEvent,
   lazy,
   Suspense,
-  useEffect,
   useMemo,
   useRef,
   useState,
-} from 'react'
+  useEffect,
+  type FormEvent,
+  type CSSProperties,
+} from "react";
 import {
   CREATINE_MODEL,
   deriveCreatineEstimate,
   formatDateKey,
+  isDateKey,
+  isValidProfile,
   logDoseG,
-  reconcileDoseDateAfterRollover,
   shiftDateKey,
+  type Profile,
   type TrackerState,
-} from './domain/creatine'
-import {
-  clearTrackerState,
-  loadTrackerStateResult,
-  saveTrackerState,
-  TRACKER_STORAGE_KEY,
-} from './storage/trackerStore'
-
+} from "./domain/creatine";
+import { useTracker } from "./hooks/useTracker";
+import { useLiveNow, useReducedMotion } from "./hooks/usePreferences";
+import { CoreMark, Icon } from "./components/Icon";
+import { Modal } from "./components/Modal";
 const CreatineScene = lazy(() =>
-  import('./components/CreatineScene').then((module) => ({ default: module.CreatineScene })),
-)
-
-const MAX_UI_DAILY_G = 50
-
-function useLiveNow() {
-  const [now, setNow] = useState(() => new Date())
-
+  import("./components/CreatineScene").then((module) => ({
+    default: module.CreatineScene,
+  })),
+);
+type View = "today" | "history" | "guide" | "settings";
+const navigation = [
+  { id: "today", name: "Today" },
+  { id: "history", name: "Journal" },
+  { id: "guide", name: "Guide" },
+  { id: "settings", name: "Settings" },
+] as const;
+export const number = (value: number) =>
+  new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
+function dayLabel(
+  key: string,
+  options: Intl.DateTimeFormatOptions = {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  },
+) {
+  return new Intl.DateTimeFormat("en-GB", {
+    ...options,
+    timeZone: "UTC",
+  }).format(new Date(`${key}T12:00:00Z`));
+}
+function Week({
+  tracker,
+  todayKey,
+  onSelect,
+}: {
+  tracker: TrackerState;
+  todayKey: string;
+  onSelect: (date: string) => void;
+}) {
+  const totals = new Map(
+    tracker.doses.map((dose) => [dose.dateKey, dose.grams]),
+  );
+  const days = Array.from({ length: 7 }, (_, index) =>
+    shiftDateKey(todayKey, index - 6),
+  );
+  const logged = days.filter((key) => (totals.get(key) ?? 0) > 0).length;
+  return (
+    <section className="week-section" aria-labelledby="week-title">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Consistency</p>
+          <h2 id="week-title">Your last seven days</h2>
+        </div>
+        <span className="quiet">{logged} of 7 logged</span>
+      </div>
+      <div className="week-grid">
+        {days.map((key) => {
+          const grams = totals.get(key) ?? 0;
+          return (
+            <button
+              type="button"
+              className={`week-day ${grams > 0 ? "is-logged" : ""} ${key === todayKey ? "is-today" : ""}`}
+              key={key}
+              onClick={() => onSelect(key)}
+              aria-label={`${dayLabel(key)}: ${number(grams)} grams. Add a dose.`}
+            >
+              <span className="day-name">
+                {dayLabel(key, { weekday: "short" })}
+              </span>
+              <span className="day-circle">
+                {grams > 0 ? (
+                  <Icon name="check" size={18} />
+                ) : (
+                  dayLabel(key, { day: "numeric" })
+                )}
+              </span>
+              <span className="day-amount">
+                {grams > 0 ? `${number(grams)} g` : "—"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="week-caption">
+        Tap a day to add an entry. A missed day doesn’t reset your progress.
+      </p>
+    </section>
+  );
+}
+function ProfileForm({
+  profile,
+  onSave,
+}: {
+  profile: Profile;
+  onSave: (profile: Profile) => void;
+}) {
+  const [weight, setWeight] = useState(String(profile.weightKg));
+  const [target, setTarget] = useState(String(profile.dailyTargetG));
+  const [muscle, setMuscle] = useState(
+    profile.skeletalMuscleMassKg === undefined
+      ? ""
+      : String(profile.skeletalMuscleMassKg),
+  );
+  const [timezone, setTimezone] = useState(profile.timezone);
+  const [error, setError] = useState("");
   useEffect(() => {
-    const refresh = () => setNow(new Date())
-    const interval = window.setInterval(refresh, 60_000)
-    document.addEventListener('visibilitychange', refresh)
-    window.addEventListener('focus', refresh)
-
-    return () => {
-      window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', refresh)
-      window.removeEventListener('focus', refresh)
+    setWeight(String(profile.weightKg));
+    setTarget(String(profile.dailyTargetG));
+    setMuscle(
+      profile.skeletalMuscleMassKg === undefined
+        ? ""
+        : String(profile.skeletalMuscleMassKg),
+    );
+    setTimezone(profile.timezone);
+  }, [profile]);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const next = {
+      ...profile,
+      weightKg: Number(weight),
+      dailyTargetG: Number(target),
+      timezone: timezone.trim(),
+      skeletalMuscleMassKg: muscle.trim() === "" ? undefined : Number(muscle),
+    };
+    if (!isValidProfile(next)) {
+      setError(
+        "Use a weight of 20–400 kg, a goal of 3–5 g, a valid time zone, and an optional muscle mass of 5–100 kg below your body weight.",
+      );
+      return;
     }
-  }, [])
-
-  return now
+    onSave(next);
+    setError("");
+  }
+  return (
+    <form onSubmit={submit} className="settings-form" noValidate>
+      <div className="settings-row">
+        <div>
+          <label htmlFor="target">Daily creatine goal</label>
+          <p>A routine you choose, within the common 3–5 g range.</p>
+        </div>
+        <div className="input-unit">
+          <input
+            id="target"
+            type="number"
+            min="3"
+            max="5"
+            step="0.5"
+            inputMode="decimal"
+            required
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+          />
+          <span>g</span>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div>
+          <label htmlFor="weight">Body weight</label>
+          <p>Used for the loading reference in the guide.</p>
+        </div>
+        <div className="input-unit">
+          <input
+            id="weight"
+            type="number"
+            min="20"
+            max="400"
+            step="0.1"
+            inputMode="decimal"
+            required
+            value={weight}
+            onChange={(e) => setWeight(e.target.value)}
+          />
+          <span>kg</span>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div>
+          <label htmlFor="muscle">
+            Skeletal muscle mass <span className="quiet">(optional)</span>
+          </label>
+          <p>
+            Leave blank unless you have an estimate. Different from lean mass.
+          </p>
+        </div>
+        <div className="input-unit">
+          <input
+            id="muscle"
+            type="number"
+            min="5"
+            max="100"
+            step="0.1"
+            inputMode="decimal"
+            value={muscle}
+            placeholder="—"
+            onChange={(e) => setMuscle(e.target.value)}
+          />
+          <span>kg</span>
+        </div>
+      </div>
+      <div className="settings-row timezone-row">
+        <div>
+          <label htmlFor="timezone">Time zone</label>
+          <p>Determines when today begins. Existing dates stay as logged.</p>
+        </div>
+        <input
+          id="timezone"
+          required
+          value={timezone}
+          placeholder="Europe/Stockholm"
+          onChange={(e) => setTimezone(e.target.value)}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      <button className="button primary" type="submit">
+        Save changes
+        <Icon name="check" size={18} />
+      </button>
+    </form>
+  );
 }
-
-function useReducedMotion() {
-  const [reducedMotion, setReducedMotion] = useState(false)
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setReducedMotion(media.matches)
-    update()
-    media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
-  }, [])
-
-  return reducedMotion
+function Guide({ tracker }: { tracker: TrackerState }) {
+  return (
+    <div className="guide-layout">
+      <article className="paper guide-intro">
+        <p className="eyebrow">The essentials</p>
+        <h2>
+          Small daily doses.
+          <br />
+          Gradual muscle stores.
+        </h2>
+        <p>
+          Creatine helps recycle ATP, the energy used during short, intense
+          efforts. Taking it consistently can raise the creatine stored in
+          muscle over time.
+        </p>
+        <div className="guide-fact">
+          <strong>3–5 g</strong>
+          <span>
+            Common daily adult routine
+            <br />
+            Creatine monohydrate
+          </span>
+        </div>
+        <p>
+          Loading is optional. A daily routine without loading takes about four
+          weeks to raise stores to a similar level.
+        </p>
+        <a
+          className="text-link"
+          href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Read the NIH evidence
+          <Icon name="arrow" size={16} />
+        </a>
+      </article>
+      <div className="guide-details">
+        <details className="paper disclosure" open>
+          <summary>How the estimate works</summary>
+          <div>
+            <p>
+              Core estimates progress from your dated intake, using study
+              protocols as anchors. It starts at a population reference of 120
+              mmol/kg dry muscle and models an increase toward 160.
+            </p>
+            <p>
+              The progress percentage describes only that modeled increase. Your
+              actual stores, absorption, diet and response are unknown. This is
+              an educational estimate, not a tissue measurement.
+            </p>
+            <p>
+              Daily totals of 3–5 g add one routine step, calibrated to 28 days.
+              Higher totals interpolate toward a six-day loading reference.
+              These daily steps are model assumptions, not validated absorption
+              kinetics.
+            </p>
+          </div>
+        </details>
+        <details className="paper disclosure">
+          <summary>Loading is optional</summary>
+          <div>
+            <p>
+              A common study protocol uses about 20 g/day for 5–7 days, divided
+              into smaller doses, then 3–5 g/day. A weight-based reference is
+              0.3 g/kg/day.
+            </p>
+            <p>
+              At your {number(tracker.profile.weightKg)} kg profile, that
+              reference is {number(tracker.profile.weightKg * 0.3)} g/day. It is
+              context, not an individualized instruction. Core caps modeled
+              daily gains at the loading anchor.
+            </p>
+            <a
+              href="https://www.ausport.gov.au/ais/nutrition/supplements/group_a/performance-supplements2/creatine/how-and-when-do-i-use-it"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Australian Institute of Sport ↗
+            </a>
+          </div>
+        </details>
+        <details className="paper disclosure">
+          <summary>What happens if I miss a day?</summary>
+          <div>
+            <p>
+              Muscle stores usually return toward baseline over about 4–6 weeks
+              after supplementation stops. One missed day does not empty them.
+            </p>
+            <p>
+              Core uses a simple 35-day linear washout for completed days.
+              Evidence does not establish the precise loss after one or two
+              missed days. The model’s 2 g maintenance anchor comes from one
+              small study; common public guidance uses 3–5 g/day.
+            </p>
+            <a
+              href="https://doi.org/10.1186/s12970-017-0173-z"
+              target="_blank"
+              rel="noreferrer"
+            >
+              ISSN position stand ↗
+            </a>
+            <a
+              href="https://doi.org/10.1152/jappl.1996.81.1.232"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Hultman et al., 1996 ↗
+            </a>
+          </div>
+        </details>
+        <details className="paper disclosure">
+          <summary>Who is this intended for?</summary>
+          <div>
+            <p>
+              This tracker provides adult educational context. If you are under
+              18, pregnant, managing a medical condition, or taking medication,
+              discuss supplementation with a qualified clinician.
+            </p>
+            <p>
+              Mention creatine supplementation when interpreting
+              creatinine-based lab results. The app does not model kidney
+              function, or make personal dosing or medical recommendations.
+            </p>
+          </div>
+        </details>
+      </div>
+    </div>
+  );
 }
-
-function formatOneDecimal(value: number) {
-  return new Intl.NumberFormat('en', {
-    maximumFractionDigits: 1,
-    minimumFractionDigits: Number.isInteger(value) ? 0 : 1,
-  }).format(value)
-}
-
-function roundToNearestFive(value: number) {
-  return Math.round(value / 5) * 5
-}
-
-function dateLabel(dateKey: string, style: 'long' | 'short' = 'long') {
-  const date = new Date(`${dateKey}T12:00:00Z`)
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'UTC',
-    weekday: style === 'long' ? 'long' : 'short',
-    day: 'numeric',
-    month: style === 'long' ? 'long' : undefined,
-  }).format(date)
-}
-
-function App() {
-  const now = useLiveNow()
-  const reducedMotion = useReducedMotion()
-  const [initialLoad] = useState(() => loadTrackerStateResult(undefined, new Date()))
-  const [tracker, setTracker] = useState<TrackerState>(() => initialLoad.state)
-  const trackerRef = useRef(tracker)
+export default function App() {
+  const { tracker, update, storageStatus, recoverStorage } = useTracker();
+  const now = useLiveNow();
+  const reducedMotion = useReducedMotion();
   const estimate = useMemo(
     () => deriveCreatineEstimate(tracker, now),
-    [now, tracker],
-  )
-  const previewSliderMax = Math.max(
-    0,
-    Math.min(
-      MAX_UI_DAILY_G - estimate.todayDoseG,
-      Math.ceil(Math.max(5, estimate.loadingReferenceGPerDay)),
-    ),
-  )
-  const [doseAmount, setDoseAmount] = useState('5')
-  const [doseDate, setDoseDate] = useState(() => estimate.todayKey)
-  const [doseDateWasChosen, setDoseDateWasChosen] = useState(false)
-  const [formError, setFormError] = useState('')
-  const [formErrorField, setFormErrorField] = useState<'amount' | 'date' | null>(null)
-  const [announcement, setAnnouncement] = useState('')
-  const [pulseKey, setPulseKey] = useState(0)
-  const [previewDoseG, setPreviewDoseG] = useState(() =>
-    Math.min(estimate.remainingTodayG, previewSliderMax),
-  )
-  const [quickLogConfirmationG, setQuickLogConfirmationG] = useState<number | null>(null)
-  const initialPersistenceBlocked =
-    initialLoad.status !== 'loaded' && initialLoad.status !== 'initial'
-  const persistenceBlockedRef = useRef(initialPersistenceBlocked)
-  const skipNextPersistRef = useRef(false)
-  const [storageStatus, setStorageStatus] = useState<
-    'checking' | 'saved' | 'memory-only' | 'recovery-needed'
-  >(() => {
+    [tracker, now],
+  );
+  const [view, setView] = useState<View>("today");
+  const [logDate, setLogDate] = useState<string | null>(null);
+  const [amount, setAmount] = useState("5");
+  const [error, setError] = useState("");
+  const [pulse, setPulse] = useState(0);
+  const [message, setMessage] = useState("");
+  const [undo, setUndo] = useState<null | {
+    dateKey: string;
+    before: number;
+    after: number;
+  }>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(
+    () => () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    },
+    [],
+  );
+  const progress = Math.round(estimate.fillFraction * 100);
+  const complete = estimate.remainingTodayG === 0;
+  const entries = [...tracker.doses].sort((a, b) =>
+    b.dateKey.localeCompare(a.dateKey),
+  );
+  function notify(text: string) {
+    setMessage(text);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
+      setMessage("");
+      setUndo(null);
+    }, 12_000);
+  }
+  function navigate(next: View) {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    requestAnimationFrame(() =>
+      mainRef.current?.focus({ preventScroll: true }),
+    );
+  }
+  function openLog(date = estimate.todayKey) {
+    setLogDate(date);
+    setAmount(String(tracker.profile.dailyTargetG));
+    setError("");
+  }
+  function commitDose(grams: number, date: string) {
+    if (!isDateKey(date) || date > estimate.todayKey) {
+      setError("Choose today or a past date.");
+      return false;
+    }
     if (
-      initialLoad.status === 'corrupt' ||
-      initialLoad.status === 'unsupported' ||
-      initialLoad.status === 'invalid'
+      !Number.isFinite(grams) ||
+      grams <= 0 ||
+      grams > 50 ||
+      !Number.isInteger(grams * 2)
     ) {
-      return 'recovery-needed'
+      setError("Enter 0.5–50 grams, in half-gram increments.");
+      return false;
     }
-    if (initialLoad.status === 'unavailable') return 'memory-only'
-    return 'checking'
-  })
-  const initialTodayKey = useRef(estimate.todayKey)
-  const [weightInput, setWeightInput] = useState(String(tracker.profile.weightKg))
-  const [muscleMassInput, setMuscleMassInput] = useState(
-    tracker.profile.skeletalMuscleMassKg === undefined
-      ? ''
-      : String(tracker.profile.skeletalMuscleMassKg),
-  )
-  const [ageInput, setAgeInput] = useState(
-    tracker.profile.age === undefined ? '' : String(tracker.profile.age),
-  )
-  const [targetInput, setTargetInput] = useState(String(tracker.profile.dailyTargetG))
-  const [profileError, setProfileError] = useState('')
-  const [profileErrorField, setProfileErrorField] = useState<
-    'weight' | 'muscle-mass' | 'age' | 'target' | null
-  >(null)
-
-  useEffect(() => {
-    trackerRef.current = tracker
-  }, [tracker])
-
-  useEffect(() => {
-    if (skipNextPersistRef.current) {
-      skipNextPersistRef.current = false
-      return
-    }
-    if (persistenceBlockedRef.current) return
-    setStorageStatus(saveTrackerState(tracker) ? 'saved' : 'memory-only')
-  }, [tracker])
-
-  useEffect(() => {
-    const synchronizeFromStorage = (event: StorageEvent) => {
-      if (event.key !== TRACKER_STORAGE_KEY || event.newValue === null) return
-
-      const result = loadTrackerStateResult()
-      if (result.status === 'loaded') {
-        persistenceBlockedRef.current = false
-        skipNextPersistRef.current = true
-        trackerRef.current = result.state
-        setTracker(result.state)
-        setWeightInput(String(result.state.profile.weightKg))
-        setMuscleMassInput(
-          result.state.profile.skeletalMuscleMassKg === undefined
-            ? ''
-            : String(result.state.profile.skeletalMuscleMassKg),
-        )
-        setAgeInput(
-          result.state.profile.age === undefined
-            ? ''
-            : String(result.state.profile.age),
-        )
-        setTargetInput(String(result.state.profile.dailyTargetG))
-        setStorageStatus('saved')
-        setAnnouncement('Updated from another tab.')
-        return
-      }
-
-      persistenceBlockedRef.current = true
-      setStorageStatus(
-        result.status === 'corrupt' ||
-          result.status === 'unsupported' ||
-          result.status === 'invalid'
-          ? 'recovery-needed'
-          : 'memory-only',
-      )
-    }
-
-    window.addEventListener('storage', synchronizeFromStorage)
-    return () => window.removeEventListener('storage', synchronizeFromStorage)
-  }, [])
-
-  useEffect(() => {
-    const previousTodayKey = initialTodayKey.current
-    setDoseDate((current) =>
-      reconcileDoseDateAfterRollover(
-        current,
-        previousTodayKey,
-        estimate.todayKey,
-        doseDateWasChosen,
-      ),
-    )
-    if (previousTodayKey !== estimate.todayKey) {
-      setPreviewDoseG(Math.min(estimate.remainingTodayG, previewSliderMax))
-      setQuickLogConfirmationG(null)
-      setAnnouncement('')
-      setFormError('')
-      setFormErrorField(null)
-    }
-    initialTodayKey.current = estimate.todayKey
-  }, [doseDateWasChosen, estimate.remainingTodayG, estimate.todayKey, previewSliderMax])
-
-  useEffect(() => {
-    setPreviewDoseG((current) => Math.min(current, previewSliderMax))
-  }, [previewSliderMax])
-
-  const previewEstimate = useMemo(() => {
-    if (!Number.isFinite(previewDoseG) || previewDoseG <= 0) return estimate
-    const todayTotal = tracker.doses.find((dose) => dose.dateKey === estimate.todayKey)?.grams ?? 0
-    if (todayTotal + previewDoseG > MAX_UI_DAILY_G) return estimate
-
     try {
-      return deriveCreatineEstimate(
-        logDoseG(tracker, previewDoseG, estimate.todayKey),
-        now,
+      update((state) => {
+        const before =
+          state.doses.find((dose) => dose.dateKey === date)?.grams ?? 0;
+        if (before + grams > 50)
+          throw new Error(
+            "This would exceed the 50 g daily logging limit. Check the amount and date.",
+          );
+        const next = logDoseG(state, grams, date);
+        setUndo({ dateKey: date, before, after: before + grams });
+        return next;
+      });
+      setPulse((value) => value + 1);
+      setLogDate(null);
+      setError("");
+      notify(
+        `${number(grams)} g logged ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
+      );
+      return true;
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not log the dose.",
+      );
+      return false;
+    }
+  }
+  function remove(date: string) {
+    update((state) => {
+      const removed = state.doses.find((dose) => dose.dateKey === date);
+      if (!removed) return state;
+      setUndo({ dateKey: date, before: removed.grams, after: 0 });
+      return {
+        ...state,
+        doses: state.doses.filter((dose) => dose.dateKey !== date),
+      };
+    });
+    notify("Entry removed. You can undo this.");
+  }
+  function undoChange() {
+    if (!undo) return;
+    let restored = false;
+    update((state) => {
+      if (
+        (state.doses.find((dose) => dose.dateKey === undo.dateKey)?.grams ??
+          0) !== undo.after
       )
+        return state;
+      restored = true;
+      return {
+        ...state,
+        doses: [
+          ...state.doses.filter((dose) => dose.dateKey !== undo.dateKey),
+          ...(undo.before > 0
+            ? [{ dateKey: undo.dateKey, grams: undo.before }]
+            : []),
+        ].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
+      };
+    });
+    setUndo(null);
+    notify(
+      restored
+        ? "Change undone."
+        : "That entry has since changed. Review it in your journal.",
+    );
+  }
+  const preview = useMemo(() => {
+    const grams = Number(amount);
+    if (
+      !logDate ||
+      !isDateKey(logDate) ||
+      logDate > estimate.todayKey ||
+      grams <= 0 ||
+      grams > 50
+    )
+      return estimate;
+    try {
+      return deriveCreatineEstimate(logDoseG(tracker, grams, logDate), now);
     } catch {
-      return estimate
+      return estimate;
     }
-  }, [estimate, now, previewDoseG, tracker])
-
-  const lastSevenDays = useMemo(() => {
-    return Array.from({ length: 7 }, (_, index) => {
-      const dateKey = shiftDateKey(estimate.todayKey, index - 6)
-      const dose = tracker.doses.find((item) => item.dateKey === dateKey)?.grams ?? 0
-      return { dateKey, dose }
-    })
-  }, [estimate.todayKey, tracker.doses])
-
-  const chartMaximum = Math.max(
-    tracker.profile.dailyTargetG,
-    ...lastSevenDays.map((day) => day.dose),
-  )
-
-  function commitDose(grams: number, dateKey: string) {
-    if (!Number.isFinite(grams) || grams <= 0 || grams > MAX_UI_DAILY_G) {
-      setFormError(`Enter a dose above 0 and no more than ${MAX_UI_DAILY_G} grams.`)
-      setFormErrorField('amount')
-      return false
-    }
-    if (Math.abs(grams * 2 - Math.round(grams * 2)) > Number.EPSILON * 10) {
-      setFormError('Enter the dose in 0.5 gram increments.')
-      setFormErrorField('amount')
-      return false
-    }
-    if (dateKey > estimate.todayKey) {
-      setFormError('Future doses cannot be logged.')
-      setFormErrorField('date')
-      return false
-    }
-
-    const baseTracker = trackerRef.current
-    const existingTotal = baseTracker.doses.find((dose) => dose.dateKey === dateKey)?.grams ?? 0
-    if (existingTotal + grams > MAX_UI_DAILY_G) {
-      setFormError(`This v0 limits a daily log to ${MAX_UI_DAILY_G} grams. Check the date and amount.`)
-      setFormErrorField('amount')
-      return false
-    }
-
-    try {
-      const nextTracker = logDoseG(baseTracker, grams, dateKey)
-      trackerRef.current = nextTracker
-      setTracker(nextTracker)
-
-      if (dateKey === estimate.todayKey) {
-        setPulseKey((current) => current + 1)
-      }
-      if (dateKey === estimate.todayKey) {
-        setPreviewDoseG(0)
-        setQuickLogConfirmationG(grams)
-      } else {
-        setQuickLogConfirmationG(null)
-      }
-      setFormError('')
-      setFormErrorField(null)
-      setAnnouncement(
-        `Logged ${formatOneDecimal(grams)} grams for ${dateLabel(dateKey)}.`,
-      )
-      return true
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'The dose could not be logged.')
-      setFormErrorField(null)
-      return false
-    }
-  }
-
-  function submitDose(event: FormEvent) {
-    event.preventDefault()
-    const loggedDate = doseDate
-    if (commitDose(Number(doseAmount), loggedDate) && loggedDate !== estimate.todayKey) {
-      setDoseDate(estimate.todayKey)
-      setDoseDateWasChosen(false)
-    }
-  }
-
-  function logPreviewDose() {
-    commitDose(previewDoseG, estimate.todayKey)
-  }
-
-  function choosePreviewDose(grams: number) {
-    setPreviewDoseG(Math.min(grams, previewSliderMax))
-    setQuickLogConfirmationG(null)
-    setAnnouncement('')
-    setFormError('')
-    setFormErrorField(null)
-  }
-
-  function removeDose(dateKey: string) {
-    const baseTracker = trackerRef.current
-    const removed = baseTracker.doses.find((dose) => dose.dateKey === dateKey)
-    if (!removed) return
-
-    const nextTracker = {
-      ...baseTracker,
-      doses: baseTracker.doses.filter((dose) => dose.dateKey !== dateKey),
-    }
-    trackerRef.current = nextTracker
-    setTracker(nextTracker)
-    setQuickLogConfirmationG(null)
-    setAnnouncement(
-      `Removed ${formatOneDecimal(removed.grams)} grams from ${dateLabel(dateKey)}.`,
-    )
-  }
-
-  function saveProfile(event: FormEvent) {
-    event.preventDefault()
-    const weightKg = Number(weightInput)
-    const skeletalMuscleMassKg = muscleMassInput.trim() === ''
-      ? undefined
-      : Number(muscleMassInput)
-    const age = ageInput.trim() === '' ? undefined : Number(ageInput)
-    const dailyTargetG = Number(targetInput)
-
-    if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400) {
-      setProfileError('Weight must be between 20 and 400 kg.')
-      setProfileErrorField('weight')
-      return
-    }
-    if (age !== undefined && (!Number.isInteger(age) || age < 1 || age > 125)) {
-      setProfileError('Age must be a whole number between 1 and 125, or left blank.')
-      setProfileErrorField('age')
-      return
-    }
-    if (
-      skeletalMuscleMassKg !== undefined &&
-      (!Number.isFinite(skeletalMuscleMassKg) ||
-        skeletalMuscleMassKg < 5 ||
-        skeletalMuscleMassKg > 100 ||
-        skeletalMuscleMassKg > weightKg)
-    ) {
-      setProfileError('Skeletal muscle mass must be between 5 and 100 kg and no more than body weight, or left blank.')
-      setProfileErrorField('muscle-mass')
-      return
-    }
-    if (!Number.isFinite(dailyTargetG) || dailyTargetG < 3 || dailyTargetG > 5) {
-      setProfileError('The routine plan must stay within the studied 3–5 g/day range.')
-      setProfileErrorField('target')
-      return
-    }
-
-    const baseTracker = trackerRef.current
-    const nextTracker: TrackerState = {
-      ...baseTracker,
-      profile: {
-        ...baseTracker.profile,
-        weightKg,
-        age,
-        skeletalMuscleMassKg,
-        dailyTargetG,
-      },
-    }
-    trackerRef.current = nextTracker
-    setTracker(nextTracker)
-    setQuickLogConfirmationG(null)
-    setProfileError('')
-    setProfileErrorField(null)
-    setAnnouncement('Profile saved.')
-  }
-
-  function replaceUnreadableStoredData() {
-    const confirmed = window.confirm(
-      'Replace the unreadable saved data with the tracker currently shown? The previous browser value cannot be restored here.',
-    )
-    if (!confirmed) return
-
-    if (!clearTrackerState()) {
-      setStorageStatus('memory-only')
-      setAnnouncement('Browser storage could not be reset.')
-      return
-    }
-
-    persistenceBlockedRef.current = false
-    const saved = saveTrackerState(trackerRef.current)
-    setStorageStatus(saved ? 'saved' : 'memory-only')
-    setAnnouncement(
-      saved
-        ? 'Unreadable saved data was replaced with the current tracker.'
-        : 'Browser storage could not save the current tracker.',
-    )
-  }
-
-  const protocolProgress = Math.round(estimate.fillFraction * 100)
-  const previewProtocolProgress = Math.round(previewEstimate.fillFraction * 100)
-  const previewProgressDelta = Math.max(0, previewProtocolProgress - protocolProgress)
-  const previewSliderProgress = previewSliderMax > 0
-    ? Math.min(100, Math.max(0, (previewDoseG / previewSliderMax) * 100))
-    : 0
-  const currentReferenceConcentration = Math.round(
-    estimate.referenceConcentrationMmolPerKgDry,
-  )
-  const previewReferenceConcentration = Math.round(
-    previewEstimate.referenceConcentrationMmolPerKgDry,
-  )
-  const previewSiteDelta = Math.max(
-    0,
-    previewReferenceConcentration - currentReferenceConcentration,
-  )
-  const baselineSymbolicUnits = CREATINE_MODEL.baselineConcentrationMmolPerKgDry
-  const modeledTopUpUnits = Math.max(
-    0,
-    currentReferenceConcentration - baselineSymbolicUnits,
-  )
-  const remainingReferenceUnits = Math.max(
-    0,
-    CREATINE_MODEL.upperConcentrationMmolPerKgDry - previewReferenceConcentration,
-  )
-  const previewConcentrationDelta = Math.max(
-    0,
-    previewEstimate.referenceConcentrationMmolPerKgDry -
-      estimate.referenceConcentrationMmolPerKgDry,
-  )
-  const targetProgress = Math.min(
-    100,
-    (estimate.todayDoseG / tracker.profile.dailyTargetG) * 100,
-  )
-  const sortedEntries = [...tracker.doses].sort((a, b) => b.dateKey.localeCompare(a.dateKey))
-  const projectedDate = formatDateKey(estimate.projectedTargetDate, 'en-GB')
-  const proposedDailyTotal =
-    (tracker.doses.find((dose) => dose.dateKey === doseDate)?.grams ?? 0) +
-    (Number(doseAmount) || 0)
-  const doseIsAboveModelAnchor =
-    proposedDailyTotal > estimate.loadingReferenceGPerDay
-  const todayTotalAfterPreview = estimate.todayDoseG + previewDoseG
-  const previewCanLog = previewDoseG > 0 && todayTotalAfterPreview <= MAX_UI_DAILY_G
-  const previewIsAboveModelAnchor =
-    todayTotalAfterPreview > estimate.loadingReferenceGPerDay
-  const hasMusclePoolScale =
-    estimate.referenceMusclePoolCurrentG !== undefined &&
-    estimate.referenceMusclePoolUpperG !== undefined &&
-    estimate.referenceMusclePoolGapG !== undefined
-  const justLoggedQuickDose =
-    previewDoseG === 0 && quickLogConfirmationG !== null
-  const hasNoQueuedPreview = previewDoseG === 0 && !justLoggedQuickDose
-  const isSaturated = estimate.fillFraction >= 1 - 1e-9
-  const previewAddsModeledFill =
-    previewEstimate.fillFraction > estimate.fillFraction + 1e-9
-  const previewHasNoAddedFill =
-    previewDoseG > 0 && !previewAddsModeledFill
-  const isSaturationMaintenancePreview =
-    isSaturated && previewHasNoAddedFill
-  const hasVisibleDosePreview =
-    previewEstimate.referenceScalePercent > estimate.referenceScalePercent + 0.001
-
+  }, [amount, logDate, tracker, now, estimate]);
   return (
     <div className="app-shell">
-      <header className="site-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <span className="brand-lockup">
-            Creatine Core <span className="brand-version">/ v0.1</span>
-          </span>
-        </div>
-        <div className="header-meta">
-          <span>{formatOneDecimal(tracker.profile.weightKg)} kg profile</span>
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
+      <header className="app-header">
+        <button
+          className="brand"
+          onClick={() => navigate("today")}
+          aria-label="Core home"
+        >
+          <CoreMark />
           <span>
-            <span className={`live-dot${storageStatus === 'saved' || storageStatus === 'checking' ? '' : ' is-warning'}`} />
-            {storageStatus === 'saved'
-              ? 'Saved locally'
-              : storageStatus === 'recovery-needed'
-                ? 'Recovery needed'
-              : storageStatus === 'memory-only'
-                ? 'Memory only'
-                : 'Checking storage'}
+            core<span className="brand-subtitle">creatine, consistently</span>
           </span>
-        </div>
-      </header>
-
-      <main>
-        {storageStatus === 'recovery-needed' && (
-          <section className="storage-recovery" role="alert" aria-labelledby="storage-recovery-heading">
-            <div>
-              <strong id="storage-recovery-heading">Saved data was not overwritten.</strong>
-              <span>
-                This browser contains an unreadable or newer tracker format. The app is using a temporary starter state until you explicitly replace it.
-              </span>
-            </div>
-            <button className="secondary-button" type="button" onClick={replaceUnreadableStoredData}>
-              Replace with current tracker
+        </button>
+        <nav className="desktop-nav" aria-label="Main navigation">
+          {navigation.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-current={view === item.id ? "page" : undefined}
+              onClick={() => navigate(item.id)}
+            >
+              {item.name}
             </button>
-          </section>
+          ))}
+        </nav>
+        <button
+          className="profile-button"
+          type="button"
+          onClick={() => navigate("settings")}
+          aria-label="Open profile settings"
+        >
+          {number(tracker.profile.dailyTargetG)}
+          <small>g / day</small>
+        </button>
+      </header>
+      <main id="main" ref={mainRef} tabIndex={-1}>
+        {storageStatus !== "saved" && (
+          <div className="storage-notice" role="alert">
+            <div>
+              <strong>
+                {storageStatus === "recovery-needed"
+                  ? "Your saved data needs attention."
+                  : "Your changes are temporary."}
+              </strong>
+              <p>
+                {storageStatus === "recovery-needed"
+                  ? "Your existing browser data is preserved. Changes will stay in this tab until you recover storage."
+                  : "Browser storage is unavailable. Export your history before closing this tab."}
+              </p>
+            </div>
+            {storageStatus === "recovery-needed" && (
+              <button className="button secondary" onClick={recoverStorage}>
+                Recover storage
+              </button>
+            )}
+          </div>
         )}
-        <section className="hero" aria-labelledby="simulation-heading">
-          <div className="visual-panel">
-            <p className="eyebrow">Protocol-progress simulation</p>
-            <h1 className="visual-heading" id="simulation-heading">
-              A living view of your <em>creatine routine.</em>
-            </h1>
-
-            <div className="scene-frame is-interactive">
-              <div className="scene-viewport">
-                <div className="scene-canvas-slot">
-                  <Suspense
-                    fallback={(
-                      <div className="scene-fallback" aria-hidden="true">
-                        <div className="fallback-fascicle">
-                          <div className="fallback-striations" />
-                          <div className="fallback-loading-sites" />
-                          <div className="fallback-cutaway" />
-                        </div>
-                        <span className="fallback-status">Loading 3D unit map</span>
-                      </div>
+        <div className="page-heading">
+          <p className="eyebrow">
+            {view === "today"
+              ? dayLabel(estimate.todayKey)
+              : view === "history"
+                ? "Your routine, recorded"
+                : view === "guide"
+                  ? "Grounded in evidence"
+                  : "Make it yours"}
+          </p>
+          <h1>
+            {view === "today"
+              ? "Your daily routine."
+              : view === "history"
+                ? "The journal."
+                : view === "guide"
+                  ? "A little understanding."
+                  : "Your preferences."}
+          </h1>
+          <p>
+            {view === "today"
+              ? "One small habit. A stronger foundation."
+              : view === "history"
+                ? "A simple record of what you actually take."
+                : view === "guide"
+                  ? "The science behind your routine, without the guesswork."
+                  : "Set your routine and keep your data close."}
+          </p>
+        </div>
+        {view === "today" && (
+          <>
+            <div className="today-layout">
+              <section
+                className={`paper daily-card ${complete ? "is-complete" : ""}`}
+                aria-labelledby="daily-title"
+              >
+                <div className="card-top">
+                  <h2 id="daily-title">Daily creatine</h2>
+                  <span className="quiet">Monohydrate</span>
+                </div>
+                <div className="daily-reading">
+                  <div>
+                    <strong>{number(estimate.todayDoseG)}</strong>
+                    <span> / {number(tracker.profile.dailyTargetG)} g</span>
+                    <p>
+                      {complete
+                        ? "Your routine is logged."
+                        : estimate.todayDoseG > 0
+                          ? `${number(estimate.remainingTodayG)} g left in your daily goal`
+                          : "Ready when you are."}
+                    </p>
+                  </div>
+                  <svg
+                    className="daily-ring"
+                    viewBox="0 0 64 64"
+                    role="img"
+                    aria-label={`${number(estimate.todayDoseG)} of ${number(tracker.profile.dailyTargetG)} grams logged`}
+                  >
+                    <circle className="ring-track" cx="32" cy="32" r="27" />
+                    <circle
+                      className="ring-fill"
+                      cx="32"
+                      cy="32"
+                      r="27"
+                      style={
+                        {
+                          "--ring-progress": Math.min(
+                            1,
+                            estimate.todayDoseG / tracker.profile.dailyTargetG,
+                          ),
+                        } as CSSProperties
+                      }
+                    />
+                    {complete ? (
+                      <path d="m21 32 7 7 15-16" />
+                    ) : (
+                      <path d="M32 24v16m-8-8h16" />
                     )}
+                  </svg>
+                </div>
+                <button
+                  type="button"
+                  className={`button ${complete ? "secondary" : "primary"} log-primary`}
+                  onClick={() => {
+                    if (complete) openLog();
+                    else
+                      commitDose(estimate.remainingTodayG, estimate.todayKey);
+                  }}
+                >
+                  {complete
+                    ? "Add another dose"
+                    : `Log ${number(estimate.remainingTodayG)} g`}
+                  <Icon name={complete ? "plus" : "arrow"} />
+                </button>
+                <button
+                  type="button"
+                  className="text-button custom-dose"
+                  onClick={() => openLog()}
+                >
+                  Other amount or date
+                </button>
+                {error && !logDate && (
+                  <p role="alert" className="form-error">
+                    {error}
+                  </p>
+                )}
+                <div className="daily-footer">
+                  <span>Daily goal</span>
+                  <button type="button" onClick={() => navigate("settings")}>
+                    {number(tracker.profile.dailyTargetG)} g{" "}
+                    <Icon name="settings" size={15} />
+                  </button>
+                </div>
+              </section>
+              <section className="anatomy-card" aria-labelledby="anatomy-title">
+                <div className="anatomy-heading">
+                  <div>
+                    <p className="eyebrow">Beneath the surface</p>
+                    <h2 id="anatomy-title">Built over time.</h2>
+                  </div>
+                  <button
+                    className="icon-button"
+                    onClick={() => navigate("guide")}
+                    aria-label="About the muscle model"
+                  >
+                    <Icon name="guide" />
+                  </button>
+                </div>
+                <div className="scene-slot">
+                  <Suspense
+                    fallback={
+                      <div className="model-loading">
+                        <CoreMark />
+                        <span>Preparing your muscle view</span>
+                      </div>
+                    }
                   >
                     <CreatineScene
                       currentSaturationPercent={estimate.referenceScalePercent}
-                      previewSaturationPercent={previewEstimate.referenceScalePercent}
-                      baselinePercent={CREATINE_MODEL.centralBaselineSaturationPercent}
-                      pulseKey={pulseKey}
+                      previewSaturationPercent={preview.referenceScalePercent}
+                      baselinePercent={
+                        CREATINE_MODEL.centralBaselineSaturationPercent
+                      }
+                      pulseKey={pulse}
                       reducedMotion={reducedMotion}
                     />
                   </Suspense>
                 </div>
-
-                <div className="simulation-hud">
-                  <span className="scene-corner scene-corner-upper" aria-hidden="true" />
-                  <div className="hud-reading">
-                    <span className="hud-label">Protocol-model total creatine</span>
-                    <strong>≈{currentReferenceConcentration}<small> mmol/kg dry muscle</small></strong>
-                    <span className="hud-reference-range">Reference anchors: 120 → 160</span>
-                    {hasMusclePoolScale && (
-                      <span className="hud-pool-scale">
-                        Pool scale: ~{roundToNearestFive(estimate.referenceMusclePoolCurrentG!)} / ~{roundToNearestFive(estimate.referenceMusclePoolUpperG!)} g
-                      </span>
-                    )}
-                  </div>
-                  <span className="drag-hint">Drag the fascicle to inspect</span>
+                <div className="anatomy-caption">
+                  <span>Muscle fascicle · illustrative cutaway</span>
+                  <span>Drag to explore</span>
                 </div>
-
-                <span className="scene-corner scene-corner-lower" aria-hidden="true" />
-              </div>
-
-              <section className="scene-summary" aria-labelledby="scene-summary-heading">
-                <span className="summary-corner" aria-hidden="true" />
-                <div className="scene-summary-reading">
-                  <span className="scene-summary-kicker" id="scene-summary-heading">
-                    Fascicle cutaway
-                  </span>
-                  <output
-                    id="symbolic-unit-output"
-                    aria-live="off"
-                    aria-label={`${previewReferenceConcentration} millimoles per kilogram dry muscle on the app's symbolic reference scale`}
-                  >
-                    <strong>{previewReferenceConcentration}</strong>
-                    <span>mmol/kg dry muscle</span>
-                  </output>
-                  <small>Schematic concentration map · not to scale</small>
-                </div>
-
-                <div className="scene-legend" role="list" aria-label="Reference-scale composition">
-                  <span className="legend-item" role="listitem">
-                    <i className="legend-dot is-baseline" aria-hidden="true" />
-                    <span>Reference start</span>
-                    <strong>{baselineSymbolicUnits}</strong>
-                  </span>
-                  <span className="legend-item" role="listitem">
-                    <i className="legend-dot is-logged" aria-hidden="true" />
-                    <span>Modeled increase</span>
-                    <strong>{modeledTopUpUnits}</strong>
-                  </span>
-                  <span
-                    className={`legend-item is-preview${hasVisibleDosePreview ? '' : ' is-inactive'}`}
-                    role="listitem"
-                  >
-                    <i className="legend-dot is-preview" aria-hidden="true" />
-                    <span>Dose preview</span>
-                    <strong>{previewSiteDelta > 0 ? previewSiteDelta : hasVisibleDosePreview ? '<1' : 0}</strong>
-                  </span>
-                  <span className="legend-item" role="listitem">
-                    <i className="legend-dot is-empty" aria-hidden="true" />
-                    <span>To upper anchor</span>
-                    <strong>{remainingReferenceUnits}</strong>
-                  </span>
-                </div>
-              </section>
-
-              <form
-                className="simulation-dock"
-                aria-label="Dose preview and quick log"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  logPreviewDose()
-                }}
-              >
-                <div className="dock-status-row">
+                <div className="model-progress">
                   <div>
-                    <span className="dock-kicker">
-                      {justLoggedQuickDose
-                        ? 'Dose logged'
-                        : isSaturated && previewDoseG === 0
-                          ? 'Maintenance status'
-                        : hasNoQueuedPreview
-                          ? 'Dose preview status'
-                        : isSaturated
-                          ? 'Maintenance preview'
-                          : 'Live dose preview'}
-                    </span>
+                    <span className="eyebrow">Estimated buildup</span>
                     <strong>
-                      {justLoggedQuickDose
-                        ? `${formatOneDecimal(quickLogConfirmationG!)} g added today`
-                        : hasNoQueuedPreview
-                          ? 'No dose queued'
-                        : `${formatOneDecimal(previewDoseG)} g preview`}
+                      ~{progress}
+                      <small>%</small>
                     </strong>
                   </div>
-                  <div className="dock-impact">
+                  <div className="model-progress-context">
                     <span>
-                      {justLoggedQuickDose || hasNoQueuedPreview || isSaturated || previewHasNoAddedFill
-                        ? 'Modeled level'
-                        : 'Preview top-up'}
+                      {progress === 100
+                        ? "Maintenance phase"
+                        : `~${estimate.routineDaysRemaining} dose days to model ceiling`}
                     </span>
-                    <strong>
-                      {justLoggedQuickDose
-                        ? `~${protocolProgress}%`
-                        : isSaturated && previewDoseG === 0
-                          ? `~${protocolProgress}% reached`
-                        : hasNoQueuedPreview
-                          ? `~${protocolProgress}% current`
-                        : previewHasNoAddedFill
-                          ? `~${protocolProgress}% unchanged`
-                        : `${protocolProgress}% → ${previewProtocolProgress}%`}
-                    </strong>
+                    <p>
+                      {progress === 100
+                        ? "Keep your chosen routine."
+                        : `With your ${number(tracker.profile.dailyTargetG)} g daily routine.`}
+                    </p>
                   </div>
                 </div>
-
-                <div className="headroom-track" aria-hidden="true">
-                  <span className="headroom-current" style={{ width: `${protocolProgress}%` }} />
-                  <span
-                    className="headroom-preview"
-                    style={{ left: `${protocolProgress}%`, width: `${previewProgressDelta}%` }}
-                  />
+                <div
+                  className="buildup-track"
+                  role="progressbar"
+                  aria-label="Estimated protocol buildup, not measured saturation"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progress}
+                >
+                  <span style={{ width: `${progress}%` }} />
                 </div>
-
-                <div className="dock-control-row">
-                  <div className="quick-dose-group" role="group" aria-label="Dose presets">
-                    {[3, 5].map((grams) => (
+                <p className="model-caption">
+                  A protocol estimate of added stores. Your actual muscle levels
+                  aren’t measured.
+                </p>
+              </section>
+            </div>
+            <Week
+              tracker={tracker}
+              todayKey={estimate.todayKey}
+              onSelect={openLog}
+            />
+            <button className="guide-teaser" onClick={() => navigate("guide")}>
+              <div className="teaser-icon">
+                <Icon name="guide" size={24} />
+              </div>
+              <span>
+                <strong>Consistency matters more than timing.</strong>
+                <small>Understand your routine in the guide.</small>
+              </span>
+              <Icon name="arrow" />
+            </button>
+          </>
+        )}
+        {view === "history" && (
+          <>
+            <Week
+              tracker={tracker}
+              todayKey={estimate.todayKey}
+              onSelect={openLog}
+            />
+            <section className="paper journal">
+              <div className="section-heading">
+                <h2>All entries</h2>
+                <button
+                  className="button secondary small"
+                  onClick={() => openLog()}
+                >
+                  <Icon name="plus" size={16} />
+                  Add entry
+                </button>
+              </div>
+              {entries.length === 0 ? (
+                <div className="empty-state">
+                  <Icon name="history" size={32} />
+                  <h3>Your routine starts here.</h3>
+                  <p>Log your first dose to begin your journal.</p>
+                  <button className="text-button" onClick={() => openLog()}>
+                    Add your first entry
+                    <Icon name="arrow" size={16} />
+                  </button>
+                </div>
+              ) : (
+                <ul className="journal-list">
+                  {entries.map((dose) => (
+                    <li key={dose.dateKey}>
+                      <div className="journal-date">
+                        <span>
+                          {dayLabel(dose.dateKey, { day: "numeric" })}
+                        </span>
+                        <small>
+                          {dayLabel(dose.dateKey, { month: "short" })}
+                        </small>
+                      </div>
+                      <div>
+                        <strong>
+                          {dose.dateKey === estimate.todayKey
+                            ? "Today"
+                            : dayLabel(dose.dateKey, { weekday: "long" })}
+                        </strong>
+                        <span>{formatDateKey(dose.dateKey, "en-GB")}</span>
+                      </div>
+                      <span className="journal-amount">
+                        {number(dose.grams)}
+                        <small> g</small>
+                      </span>
                       <button
-                        className="dose-preset"
-                        type="button"
-                        aria-pressed={previewDoseG === grams}
-                        disabled={grams > previewSliderMax}
-                        onClick={() => choosePreviewDose(grams)}
-                        key={grams}
+                        className="icon-button remove-button"
+                        onClick={() => remove(dose.dateKey)}
+                        aria-label={`Remove ${number(dose.grams)} g on ${formatDateKey(dose.dateKey, "en-GB")}`}
                       >
-                        {grams} g
+                        <Icon name="close" size={16} />
                       </button>
-                    ))}
-                  </div>
-                  <label className="preview-slider">
-                    <span className="sr-only">Preview dose in grams</span>
-                    <input
-                      id="preview-dose"
-                      type="range"
-                      min="0"
-                      max={previewSliderMax}
-                      step="0.5"
-                      value={previewDoseG}
-                      aria-valuetext={`${formatOneDecimal(previewDoseG)} grams`}
-                      aria-describedby="preview-dose-help"
-                      style={{
-                        '--preview-slider-progress': `${previewSliderProgress}%`,
-                      } as CSSProperties}
-                      onChange={(event) => choosePreviewDose(Number(event.target.value))}
-                    />
-                  </label>
-                  <button
-                    className="dock-log-button"
-                    type="submit"
-                    disabled={!previewCanLog}
-                  >
-                    {previewDoseG > 0
-                      ? `Log ${formatOneDecimal(previewDoseG)} g today`
-                      : 'Choose a dose to preview'}
-                  </button>
-                </div>
-
-                <div className="dock-result-row">
-                  <span id="preview-dose-help">
-                    {justLoggedQuickDose ? (
-                      <>Central reference: <strong>{currentReferenceConcentration} / 160 mmol/kg</strong>.</>
-                    ) : isSaturationMaintenancePreview ? (
-                      <>No extra fill is claimed; the modeled reference stays at <strong>{currentReferenceConcentration} / 160 mmol/kg</strong>.</>
-                    ) : previewHasNoAddedFill ? (
-                      <>No additional modeled fill at this daily total; log only what you actually take.</>
-                    ) : isSaturated && previewDoseG === 0 ? (
-                      <>Modeled ceiling reached. Log only what you actually take.</>
-                    ) : hasNoQueuedPreview ? (
-                      <>Choose a dose to preview an additional log.</>
-                    ) : (
-                      <>Modeled change: <strong>+{formatOneDecimal(previewConcentrationDelta)} mmol/kg</strong>.</>
-                    )}
-                  </span>
-                </div>
-                {previewIsAboveModelAnchor && (
-                  <p className="dock-caution">
-                    Above the loading anchor: the model caps added effect. Verify the amount before logging.
-                  </p>
-                )}
-                {storageStatus === 'memory-only' && (
-                  <p className="dock-caution">
-                    Memory only—this log will not survive a reload.
-                  </p>
-                )}
-                {storageStatus === 'recovery-needed' && (
-                  <p className="dock-caution">
-                    Recovery mode—changes stay temporary until you replace the unreadable saved data.
-                  </p>
-                )}
-              </form>
-            </div>
-
-            <p className="sr-only" aria-live="polite">{announcement}</p>
-
-            <div className="estimate-strip">
-              <div className="estimate-cell">
-                <span className="metric-label">Protocol progress</span>
-                <span className="metric-value">~{protocolProgress}%</span>
-                <span className="metric-context">of the top-up portion; the reference baseline is already 120 / 160</span>
-              </div>
-              <div className="estimate-cell">
-                <span className="metric-label">
-                  {isSaturated
-                    ? 'Modeled saturation gap'
-                    : `At your ${formatOneDecimal(tracker.profile.dailyTargetG)} g plan`}
-                </span>
-                <span className="metric-value">~{estimate.routineDaysRemaining} dose days</span>
-                <span className="metric-context">
-                  {isSaturated
-                    ? '0 g needed for modeled fill · continue only your chosen routine'
-                    : `≈${formatOneDecimal(estimate.routinePlannedIntakeRemainingG)} g planned intake · around ${projectedDate}`}
-                </span>
-              </div>
-              <div className="estimate-cell">
-                <span className="metric-label">Loading reference</span>
-                <span className="metric-value">{formatOneDecimal(estimate.loadingReferenceGPerDay)} g/day</span>
-                <span className="metric-context">0.3 g/kg · optional, normally split</span>
-              </div>
-            </div>
-
-            <p className="model-note">
-              <strong>Each dot encodes 1 mmol/kg on the app’s total-creatine reference scale.</strong>{' '}
-              Colors show model states—not compounds. Dots are not molecules, binding sites,
-              measured tissue, or absorption timing.
-            </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+        {view === "guide" && <Guide tracker={tracker} />}
+        {view === "settings" && (
+          <div className="settings-layout">
+            <section className="paper settings-card">
+              <h2>Your routine</h2>
+              <ProfileForm
+                profile={tracker.profile}
+                onSave={(profile) => {
+                  update((state) => ({ ...state, profile }));
+                  notify("Preferences saved.");
+                }}
+              />
+            </section>
+            <aside className="paper privacy-card">
+              <Icon name="settings" size={24} />
+              <h2>Yours, on this device.</h2>
+              <p>
+                No account. No analytics. Your profile and journal are saved
+                only in this browser.
+              </p>
+              <p>
+                Clearing site data or switching browsers will remove access to
+                this history. Storage is specific to this app’s address.
+              </p>
+              <span className="quiet">
+                Calendar: {tracker.profile.timezone}
+              </span>
+            </aside>
           </div>
-
-          <aside className="control-rail" aria-labelledby="today-heading">
-            <p className="today-date">{dateLabel(estimate.todayKey)} · {tracker.profile.timezone}</p>
-
-            <div className="today-summary">
-              <h2 className="eyebrow" id="today-heading">Today’s plan</h2>
-              <div className="dose-readout">
-                <strong>{formatOneDecimal(estimate.todayDoseG)}</strong>
-                <span>/ {formatOneDecimal(tracker.profile.dailyTargetG)} g</span>
-              </div>
-              <div
-                className="dose-progress"
-                role="progressbar"
-                aria-label="Today's logged creatine"
-                aria-valuemin={0}
-                aria-valuemax={Math.max(tracker.profile.dailyTargetG, estimate.todayDoseG)}
-                aria-valuenow={estimate.todayDoseG}
-                aria-valuetext={`${formatOneDecimal(estimate.todayDoseG)} grams logged; routine target ${formatOneDecimal(tracker.profile.dailyTargetG)} grams`}
-              >
-                <span style={{ width: `${targetProgress}%` }} />
-              </div>
-              <p className="plan-gap">
-                {estimate.remainingTodayG > 0 ? (
-                  <>
-                    <strong>{formatOneDecimal(estimate.remainingTodayG)} g</strong>{' '}
-                    remains in your chosen daily plan
-                    {isSaturated ? '; modeled saturation gap is 0.' : '.'}
-                  </>
-                ) : (
-                  <><strong>Plan logged.</strong> No biological “deficit” is implied.</>
-                )}
-              </p>
+        )}
+        <footer className="app-footer">
+          <span>Creatine Core</span>
+          <span>
+            Educational estimates ·{" "}
+            {storageStatus === "saved"
+              ? "Data stays in this browser"
+              : "Temporary storage"}
+          </span>
+        </footer>
+      </main>
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {navigation.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            aria-current={view === item.id ? "page" : undefined}
+            onClick={() => navigate(item.id)}
+          >
+            <Icon name={item.id} size={21} />
+            <span>{item.name}</span>
+          </button>
+        ))}
+      </nav>
+      {message && (
+        <div className="toast" role="status">
+          <Icon name="check" size={18} />
+          <span>{message}</span>
+          {undo && (
+            <button type="button" onClick={undoChange}>
+              Undo
+            </button>
+          )}
+          <button
+            type="button"
+            className="toast-dismiss"
+            aria-label="Dismiss notification"
+            onClick={() => {
+              setMessage("");
+              setUndo(null);
+            }}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
+      {logDate !== null && (
+        <Modal
+          title="Log creatine"
+          onClose={() => {
+            setLogDate(null);
+            setError("");
+          }}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              commitDose(Number(amount), logDate);
+            }}
+            noValidate
+          >
+            <p className="modal-intro">
+              Record what you actually took. Daily entries are added together.
+            </p>
+            <label className="field-label" htmlFor="dose-amount">
+              Amount in grams
+            </label>
+            <div className="amount-input">
+              <input
+                id="dose-amount"
+                autoFocus
+                type="number"
+                min="0.5"
+                max="50"
+                step="0.5"
+                inputMode="decimal"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+              <span>g</span>
             </div>
-
-            <form
-              className="log-form"
-              aria-labelledby="custom-log-heading"
-              onSubmit={submitDose}
-              noValidate
-            >
-              <p className="eyebrow" id="custom-log-heading">Backdate or custom log</p>
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="dose-amount">Dose</label>
-                  <div className="input-wrap">
-                    <input
-                      id="dose-amount"
-                      type="number"
-                      inputMode="decimal"
-                      min="0.5"
-                      max={MAX_UI_DAILY_G}
-                      step="0.5"
-                      value={doseAmount}
-                      aria-invalid={formErrorField === 'amount' ? 'true' : undefined}
-                      aria-describedby={formErrorField === 'amount' ? 'dose-form-error' : undefined}
-                      onChange={(event) => setDoseAmount(event.target.value)}
-                      required
-                    />
-                    <span className="input-unit">g</span>
-                  </div>
-                </div>
-                <div className="field">
-                  <label htmlFor="dose-date">Date</label>
-                  <input
-                    id="dose-date"
-                    type="date"
-                    max={estimate.todayKey}
-                    value={doseDate}
-                    aria-invalid={formErrorField === 'date' ? 'true' : undefined}
-                    aria-describedby={formErrorField === 'date' ? 'dose-form-error' : undefined}
-                    onChange={(event) => {
-                      setDoseDate(event.target.value)
-                      setDoseDateWasChosen(true)
-                    }}
-                    required
-                  />
-                </div>
-              </div>
-              <button className="primary-button" type="submit">
-                Log {doseAmount || '—'} g for {dateLabel(doseDate, 'short')}
-              </button>
-              {formError && <p className="form-error" id="dose-form-error" role="alert">{formError}</p>}
-              {doseIsAboveModelAnchor && !formError && (
-                <p className="dose-caution" role="status">
-                  This would put the day above the model’s loading anchor. It can be recorded, but the simulation caps any added effect; verify the amount and date.
-                </p>
-              )}
-              {storageStatus === 'memory-only' && (
-                <p className="storage-warning" role="alert">
-                  Browser storage is unavailable. Changes work in this tab but will not survive a reload or tomorrow’s visit.
-                </p>
-              )}
-              {storageStatus === 'recovery-needed' && (
-                <p className="storage-warning" role="alert">
-                  Changes are temporary while saved data is awaiting recovery.
-                </p>
-              )}
-              <p className="form-success" aria-hidden="true">
-                {announcement.startsWith('Logged') && !justLoggedQuickDose ? announcement : ''}
-              </p>
-              <p className="unit-guard">
-                Grams only. Backdated entries recalculate the estimate chronologically.
-              </p>
-            </form>
-          </aside>
-        </section>
-
-        <section className="lower-grid">
-          <div className="history-section" aria-labelledby="history-heading">
-            <div className="section-heading-row">
-              <div>
-                <p className="eyebrow">Dated intake</p>
-                <h2 className="section-heading" id="history-heading">Seven-day dose trace</h2>
-              </div>
-              <p className="section-meta">daily totals · grams</p>
-            </div>
-
-            <div
-              className="dose-chart"
-              role="img"
-              aria-label={`Creatine logged over the last seven days: ${lastSevenDays
-                .map((day) => `${dateLabel(day.dateKey, 'short')} ${formatOneDecimal(day.dose)} grams`)
-                .join(', ')}`}
-            >
-              {lastSevenDays.map((day) => {
-                const height = Math.max(0, (day.dose / chartMaximum) * 100)
-                const style = { '--bar-height': `${height}%` } as CSSProperties
-
-                return (
-                  <div
-                    className={`dose-day${day.dateKey === estimate.todayKey ? ' is-today' : ''}`}
-                    key={day.dateKey}
-                    aria-label={`${dateLabel(day.dateKey)}: ${formatOneDecimal(day.dose)} grams`}
-                  >
-                    <div className="dose-bar-track" aria-hidden="true">
-                      {day.dose > 0 && <span className="dose-bar-value" style={style}>{formatOneDecimal(day.dose)}g</span>}
-                      <span className="dose-bar" style={{ height: `${height}%` }} />
-                    </div>
-                    <span className="dose-day-label">{dateLabel(day.dateKey, 'short')}</span>
-                  </div>
-                )
-              })}
-            </div>
-
-            <div className="entry-list" aria-label="Logged dose history">
-              {sortedEntries.length === 0 ? (
-                <p className="empty-state">No doses logged yet.</p>
-              ) : sortedEntries.slice(0, 8).map((entry) => (
-                <div className="entry-row" key={entry.dateKey}>
-                  <span className="entry-date">{dateLabel(entry.dateKey)}</span>
-                  <span className="entry-amount">{formatOneDecimal(entry.grams)} g</span>
-                  <button
-                    className="icon-button"
-                    type="button"
-                    onClick={() => removeDose(entry.dateKey)}
-                    aria-label={`Remove ${formatOneDecimal(entry.grams)} gram entry from ${dateLabel(entry.dateKey)}`}
-                  >
-                    ×
-                  </button>
-                </div>
+            <div className="dose-presets" aria-label="Dose presets">
+              {[3, 5, 10].map((grams) => (
+                <button
+                  type="button"
+                  key={grams}
+                  aria-pressed={Number(amount) === grams}
+                  onClick={() => setAmount(String(grams))}
+                >
+                  {grams} g
+                </button>
               ))}
             </div>
-          </div>
-
-          <div className="settings-section" aria-labelledby="profile-heading">
-            <div className="section-heading-row">
-              <div>
-                <p className="eyebrow">References & planning</p>
-                <h2 className="section-heading" id="profile-heading">Profile settings</h2>
+            <label className="field-label" htmlFor="dose-date">
+              Date
+            </label>
+            <input
+              className="date-input"
+              id="dose-date"
+              type="date"
+              max={estimate.todayKey}
+              required
+              value={logDate}
+              onChange={(event) => setLogDate(event.target.value)}
+            />
+            {Number(amount) >= 3 && (
+              <div className="dose-preview">
+                <span>Estimated buildup after this entry</span>
+                <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
               </div>
-            </div>
-
-            <form
-              className="settings-form"
-              aria-labelledby="profile-heading"
-              onSubmit={saveProfile}
-              noValidate
-            >
-              <div className="field">
-                <label htmlFor="profile-weight">Body weight</label>
-                <div className="input-wrap">
-                  <input
-                    id="profile-weight"
-                    type="number"
-                    inputMode="decimal"
-                    min="20"
-                    max="400"
-                    step="0.5"
-                    value={weightInput}
-                    aria-invalid={profileErrorField === 'weight' ? 'true' : undefined}
-                    aria-describedby={profileErrorField === 'weight' ? 'profile-form-error' : undefined}
-                    onChange={(event) => setWeightInput(event.target.value)}
-                    required
-                  />
-                  <span className="input-unit">kg</span>
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="profile-muscle-mass">
-                  Skeletal muscle mass <span className="field-optional">(optional)</span>
-                </label>
-                <div className="input-wrap">
-                  <input
-                    id="profile-muscle-mass"
-                    type="number"
-                    inputMode="decimal"
-                    min="5"
-                    max="100"
-                    step="0.5"
-                    value={muscleMassInput}
-                    aria-invalid={profileErrorField === 'muscle-mass' ? 'true' : undefined}
-                    aria-describedby={profileErrorField === 'muscle-mass' ? 'profile-form-error' : undefined}
-                    onChange={(event) => setMuscleMassInput(event.target.value)}
-                  />
-                  <span className="input-unit">kg</span>
-                </div>
-              </div>
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="profile-age">
-                    Age <span className="field-optional">(optional)</span>
-                  </label>
-                  <input
-                    id="profile-age"
-                    type="number"
-                    inputMode="numeric"
-                    min="1"
-                    max="125"
-                    step="1"
-                    value={ageInput}
-                    aria-invalid={profileErrorField === 'age' ? 'true' : undefined}
-                    aria-describedby={profileErrorField === 'age' ? 'profile-form-error' : undefined}
-                    onChange={(event) => setAgeInput(event.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="profile-target">Routine goal</label>
-                  <div className="input-wrap">
-                    <input
-                      id="profile-target"
-                      type="number"
-                      inputMode="decimal"
-                      min="3"
-                      max="5"
-                      step="0.5"
-                      value={targetInput}
-                      aria-invalid={profileErrorField === 'target' ? 'true' : undefined}
-                      aria-describedby={profileErrorField === 'target' ? 'profile-form-error' : undefined}
-                      onChange={(event) => setTargetInput(event.target.value)}
-                      required
-                    />
-                    <span className="input-unit">g/day</span>
-                  </div>
-                </div>
-              </div>
-              <button className="secondary-button" type="submit">Save profile</button>
-              {profileError && (
-                <p className="form-error" id="profile-form-error" role="alert">{profileError}</p>
-              )}
-              {announcement === 'Profile saved.' && (
-                <p className="form-success" role="status">Profile saved locally.</p>
-              )}
-            </form>
-
-            {tracker.profile.age !== undefined && tracker.profile.age < 18 && (
-              <p className="adult-warning" role="status">
-                This prototype is calibrated to adult guidance. A minor should discuss supplementation with a qualified clinician.
+            )}
+            {Number(amount) +
+              (tracker.doses.find((dose) => dose.dateKey === logDate)?.grams ??
+                0) >
+              estimate.loadingReferenceGPerDay && (
+              <p className="caution">
+                Above the model’s loading reference. Added effect is capped;
+                check your amount.
               </p>
             )}
-          </div>
-        </section>
-
-        <section className="evidence-section" aria-labelledby="evidence-heading">
-          <div>
-            <p className="eyebrow">Evidence boundary</p>
-            <h2 className="section-heading" id="evidence-heading">What the model knows—and doesn’t.</h2>
-            <p className="evidence-intro">
-              The estimate interpolates between published dosing milestones. It cannot know your starting stores,
-              diet, absorption, retention, or individual response.
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="button primary" type="submit">
+              Save entry
+              <Icon name="check" size={18} />
+            </button>
+            <p className="modal-footnote">
+              An intake log, not a dose recommendation.
             </p>
-          </div>
-
-          <div>
-            <div className="evidence-list">
-              <div className="evidence-item">
-                <span className="evidence-number">01</span>
-                <p><strong>Routine: 3–5 g/day.</strong>Your selected {formatOneDecimal(tracker.profile.dailyTargetG)} g plan sits inside the common adult maintenance range. Loading is optional.</p>
-              </div>
-              <div className="evidence-item">
-                <span className="evidence-number">02</span>
-                <p><strong>Faster-loading reference: 0.3 g/kg/day.</strong>At {formatOneDecimal(tracker.profile.weightKg)} kg that is {formatOneDecimal(estimate.loadingReferenceGPerDay)} g/day for 5–7 days, usually divided—not a personalized instruction.</p>
-              </div>
-              <div className="evidence-item">
-                <span className="evidence-number">03</span>
-                <p><strong>Central reference: 120 → 160 mmol/kg dry muscle.</strong>The unsupplemented reference already occupies 120 of the 160 symbolic units, so the visual never starts empty.</p>
-              </div>
-              <div className="evidence-item">
-                <span className="evidence-number">04</span>
-                <p><strong>Stores change gradually.</strong>About 20 g/day for six days and 3 g/day for 28 days produced similar study-level increases; 2 g/day maintained the loaded state in that study.</p>
-              </div>
-              <div className="evidence-item">
-                <span className="evidence-number">05</span>
-                <p><strong>Protocol progress is not a measurement.</strong>The 120 → 160 mapping is a population reference. Only direct measurement could establish your concentration or response.</p>
-              </div>
-            </div>
-
-            <div className="source-links" aria-label="Scientific sources">
-              <a href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/" target="_blank" rel="noreferrer">NIH ODS</a>
-              <a href="https://doi.org/10.1186/s12970-017-0173-z" target="_blank" rel="noreferrer">ISSN position stand</a>
-              <a href="https://doi.org/10.1152/jappl.1996.81.1.232" target="_blank" rel="noreferrer">Hultman et al.</a>
-              <a href="https://doi.org/10.1042/cs0830367" target="_blank" rel="noreferrer">Harris et al.</a>
-              <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9745476/" target="_blank" rel="noreferrer">Skeletal-muscle scale</a>
-              <a href="https://doi.org/10.1186/s12970-021-00412-w" target="_blank" rel="noreferrer">2021 evidence review</a>
-              <a href="https://www.ausport.gov.au/ais/nutrition/supplements/group_a/performance-supplements2/creatine/how-and-when-do-i-use-it" target="_blank" rel="noreferrer">Australian Institute of Sport</a>
-            </div>
-            <p className="safety-note">
-              <strong>Adult educational model.</strong> If you are under 18, pregnant, managing a medical condition—especially kidney-related—or taking medication, discuss creatine with a qualified clinician. Mention supplementation when interpreting creatinine-based lab results.
-            </p>
-          </div>
-        </section>
-      </main>
-
-      <footer className="site-footer">
-        <span>
-          Educational simulation · not medical advice · {storageStatus === 'saved' ? 'saved in this browser' : 'not currently persisted'}
-        </span>
-        <span>Model washout: {CREATINE_MODEL.washoutRangeDays[0]}–{CREATINE_MODEL.washoutRangeDays[1]} days</span>
-      </footer>
+          </form>
+        </Modal>
+      )}
     </div>
-  )
+  );
 }
-
-export default App
