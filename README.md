@@ -13,7 +13,8 @@ The 3D fascicle is a visual model, not a scan or measurement. It represents a po
 - Previews the modeled effect before saving a dose.
 - Separates the normal unsupplemented reference from the supplement-associated top-up.
 - Recomputes maintenance and washout from the dated history when the app is reopened.
-- Stores the profile and log only in the current browser.
+- Stores the profile and logs only in the current browser.
+- Offers optional protein logging with a manually chosen goal and separate journal.
 
 On first use, the journal is empty. The starting routine goal is `5 g/day` and the example body weight is `75 kg`; change these in Settings. No dose history is invented. Existing saved histories remain unchanged, including entries created by earlier prototype versions.
 
@@ -77,7 +78,7 @@ The loading reference is `0.3 g/kg/day` for six days. The center washout estimat
 Profile fields have intentionally limited effects:
 
 - Body weight changes the loading-style reference; it does not change the `3–5 g/day` routine step.
-- The current profile is male-only, but sex is not used as a dose multiplier.
+- Sex context can be male, female or unspecified; it is not a dose multiplier. New profiles start unspecified, since the app does not collect it.
 - Age is stored as context and does not change the equation.
 - Optional skeletal muscle mass enables a rough gram-scale pool display. It uses `4.3 g/kg` wet muscle as a population assumption, not a personal measurement.
 
@@ -100,7 +101,7 @@ Creatine monohydrate is the most studied form. This app is educational and is no
 
 ## Data and privacy
 
-There is no account, API, analytics integration, or cloud database in this version. Profile and dose history are saved as a versioned object under `creatine-tracker:state` in browser `localStorage`.
+There is no account, API, analytics integration, or cloud database in this version. Profile and dated creatine/protein history are saved as a versioned object under `creatine-tracker:state` in browser `localStorage`.
 
 That means:
 
@@ -110,6 +111,12 @@ That means:
 - If saved data is corrupt, invalid, or from an unsupported future version, the app preserves that raw value and pauses persistence instead of silently overwriting it. Replacing it requires explicit confirmation in the recovery notice.
 - Settings provides a portable JSON backup and a chronological CSV export. JSON import validates the entire file before applying it, defaults to adding missing dates without double-counting overlaps, and lets you explicitly replace the profile and history. A backup of the previous state downloads before an import.
 - A hosting provider can still receive ordinary web-request metadata when serving the static files; it does not receive the tracker state from this application code.
+
+## Optional protein tracking
+
+Enable protein in Settings to add a compact daily card and a protein category in the journal. Enter grams of protein content from a known portion or label, not the total food or powder weight. The initial 120 g goal is an example, and can be changed. Protein entries do not affect the creatine estimate. Disabling the daily card keeps all history and backups.
+
+The guide links NIH athlete protein guidance and shows its population range for the current weight profile. It does not diagnose individual needs or provide a food database. Storage and JSON backups use version 2 to preserve nutrition data; existing version-one creatine histories and backups are still accepted.
 
 ## Install and use offline
 

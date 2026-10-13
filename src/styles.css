@@ -1897,3 +1897,190 @@ h2 {
     flex-basis: 100%;
   }
 }
+.daily-stack {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+}
+.daily-stack .daily-card {
+  position: static;
+}
+.protein-card {
+  padding: 22px 26px;
+}
+.protein-card .card-top h2 {
+  font-size: 15px;
+}
+.protein-card .card-top .quiet {
+  font-size: 10px;
+}
+.protein-reading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+}
+.protein-reading strong {
+  font-size: 34px;
+  letter-spacing: -1px;
+  font-weight: 400;
+}
+.protein-reading > div > span {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.protein-track {
+  height: 3px;
+  background: #e2e8d8;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.protein-track span {
+  height: 100%;
+  display: block;
+  background: var(--green);
+  transition: width 0.3s;
+}
+.protein-card > p {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin-top: 10px;
+}
+.protein-settings {
+  padding: 28px;
+  max-width: 720px;
+  margin-bottom: 36px;
+}
+.protein-settings h2 {
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 400;
+  margin: 7px 0 12px;
+}
+.protein-settings > p:not(.eyebrow) {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.protein-settings > p.protein-setting-note {
+  font-size: 11px;
+  margin-top: 18px;
+}
+.protein-settings form > .button {
+  margin-top: 18px;
+}
+.preference-toggle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  min-height: 56px;
+  margin-top: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.preference-toggle > span:first-child {
+  flex: 1;
+  font-size: 13px;
+}
+.preference-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 44px;
+  height: 44px;
+  right: 0;
+  cursor: pointer;
+}
+.toggle-shape {
+  height: 24px;
+  width: 42px;
+  background: #cbd3c5;
+  border-radius: 20px;
+  position: relative;
+  pointer-events: none;
+}
+.toggle-shape::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--paper);
+  transition: transform 0.18s;
+}
+.preference-toggle input:checked + .toggle-shape {
+  background: var(--green);
+}
+.preference-toggle input:checked + .toggle-shape::after {
+  transform: translateX(18px);
+}
+.preference-toggle input:focus-visible + .toggle-shape {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+.journal-tabs {
+  display: inline-flex;
+  background: #e9eddf;
+  padding: 4px;
+  border-radius: 14px;
+  gap: 4px;
+}
+.journal-tabs button {
+  min-height: 44px;
+  min-width: 110px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.journal-tabs button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--green);
+  font-weight: 500;
+}
+@media (min-width: 900px) {
+  .daily-stack {
+    position: sticky;
+    top: 24px;
+  }
+}
+@media (min-width: 701px) and (max-width: 899px) {
+  .daily-stack {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .daily-stack .daily-card {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+@media (max-width: 700px) {
+  .protein-card {
+    padding: 20px;
+  }
+  .protein-settings {
+    padding: 24px;
+  }
+  .protein-settings input[type="number"] {
+    font-size: 16px;
+  }
+  .protein-reading strong {
+    font-size: 32px;
+  }
+  .protein-reading .button {
+    min-height: 44px;
+  }
+  .protein-card .card-top .quiet {
+    font-size: 10px;
+  }
+}

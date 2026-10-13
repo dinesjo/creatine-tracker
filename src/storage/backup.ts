@@ -1,9 +1,14 @@
-import { isValidTrackerState, type TrackerState } from "../domain/creatine";
+import {
+  cloneTrackerState,
+  cloneProfile,
+  isValidTrackerState,
+  type TrackerState,
+} from "../domain/creatine";
 
 export const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
 export type TrackerBackup = {
   format: "creatine-core-backup";
-  version: 1;
+  version: 2;
   exportedAt: string;
   state: TrackerState;
 };
@@ -16,7 +21,7 @@ export function createBackup(state: TrackerState, now = new Date()): string {
   return JSON.stringify(
     {
       format: "creatine-core-backup",
-      version: 1,
+      version: 2,
       exportedAt: now.toISOString(),
       state,
     } satisfies TrackerBackup,
@@ -37,21 +42,22 @@ export function parseBackup(text: string): TrackerState {
   }
   if (!value || typeof value !== "object")
     throw new Error("This file is not a Core backup.");
-  const backup = value as Partial<TrackerBackup>;
-  if (backup.format !== "creatine-core-backup" || backup.version !== 1)
+  const backup = value as {
+    format?: unknown;
+    version?: unknown;
+    state?: unknown;
+  };
+  if (
+    backup.format !== "creatine-core-backup" ||
+    (backup.version !== 1 && backup.version !== 2)
+  )
     throw new Error("This backup format or version is not supported.");
   if (!isValidTrackerState(backup.state))
     throw new Error(
       "The backup contains invalid profile details or daily entries. Nothing was imported.",
     );
   // Only validated properties are retained; never return the untrusted object itself.
-  return {
-    profile: { ...backup.state.profile },
-    doses: backup.state.doses.map((dose) => ({
-      dateKey: dose.dateKey,
-      grams: dose.grams,
-    })),
-  };
+  return cloneTrackerState(backup.state);
 }
 export function mergeBackup(
   current: TrackerState,
@@ -61,12 +67,28 @@ export function mergeBackup(
     throw new Error("Invalid tracker data.");
   const dates = new Set(current.doses.map((dose) => dose.dateKey));
   const merged = {
-    profile: { ...current.profile },
+    profile: cloneProfile(current.profile),
     doses: [
       ...current.doses,
       ...incoming.doses.filter((dose) => !dates.has(dose.dateKey)),
     ].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
   };
+  if (
+    current.proteinDoses !== undefined ||
+    incoming.proteinDoses !== undefined
+  ) {
+    const proteinDates = new Set(
+      (current.proteinDoses ?? []).map((dose) => dose.dateKey),
+    );
+    Object.assign(merged, {
+      proteinDoses: [
+        ...(current.proteinDoses ?? []),
+        ...(incoming.proteinDoses ?? []).filter(
+          (dose) => !proteinDates.has(dose.dateKey),
+        ),
+      ].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
+    });
+  }
   if (!isValidTrackerState(merged))
     throw new Error(
       "The merged journal exceeds the 5,000-day limit. Nothing was imported.",
@@ -75,6 +97,24 @@ export function mergeBackup(
 }
 export function exportDoseCsv(state: TrackerState): string {
   if (!isValidTrackerState(state)) throw new Error("Invalid tracker data.");
+  if (state.proteinDoses?.length) {
+    const creatine = new Map(
+      state.doses.map((dose) => [dose.dateKey, dose.grams]),
+    );
+    const protein = new Map(
+      state.proteinDoses.map((dose) => [dose.dateKey, dose.grams]),
+    );
+    const dates = [...new Set([...creatine.keys(), ...protein.keys()])].sort();
+    return (
+      [
+        "date,creatine_grams,protein_grams",
+        ...dates.map(
+          (date) =>
+            `${date},${creatine.get(date) ?? ""},${protein.get(date) ?? ""}`,
+        ),
+      ].join("\r\n") + "\r\n"
+    );
+  }
   return (
     [
       "date,creatine_grams",

@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 51 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry and profile validation.
+- 64 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -33,3 +33,5 @@ The offline iteration has passed production Browser checks, including update-blo
 No real iOS or Android device test has been performed yet. Responsive Browser testing is useful evidence but does not establish device GPU performance or platform-specific installation behavior.
 
 The host is running Node 22.23.1, matching the supported build/CI engine. The Docker daemon is unavailable, so a container smoke test has not been run.
+
+Optional protein tracking now records known gram amounts in a separate journal, with editable daily totals, undo, a manually chosen goal and version-two backups. Browser checks confirmed that protein survives reload, does not move the creatine estimate, and is retained when a creatine log is undone. New profiles use unspecified sex context rather than assuming male.

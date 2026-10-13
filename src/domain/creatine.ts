@@ -26,9 +26,10 @@ export interface Profile {
   weightKg: number;
   age?: number;
   skeletalMuscleMassKg?: number;
-  sex: "male";
+  sex: "male" | "female" | "unspecified";
   dailyTargetG: number;
   timezone: string;
+  protein?: { enabled: boolean; dailyTargetG: number };
 }
 
 export interface DoseEntry {
@@ -39,6 +40,7 @@ export interface DoseEntry {
 export interface TrackerState {
   profile: Profile;
   doses: DoseEntry[];
+  proteinDoses?: DoseEntry[];
 }
 
 export interface DoseInput {
@@ -205,7 +207,7 @@ export function createDefaultProfile(timezone = getSystemTimeZone()): Profile {
 
   return {
     weightKg: 75,
-    sex: "male",
+    sex: "unspecified",
     dailyTargetG: CREATINE_MODEL.routineReferenceGPerDay,
     timezone,
   };
@@ -246,7 +248,16 @@ export function isValidProfile(value: unknown): value is Profile {
         profile.skeletalMuscleMassKg >= 5 &&
         profile.skeletalMuscleMassKg <= 100 &&
         profile.skeletalMuscleMassKg <= profile.weightKg)) &&
-    profile.sex === "male" &&
+    (profile.sex === "male" ||
+      profile.sex === "female" ||
+      profile.sex === "unspecified") &&
+    (profile.protein === undefined ||
+      (profile.protein !== null &&
+        typeof profile.protein === "object" &&
+        typeof profile.protein.enabled === "boolean" &&
+        isFiniteNumber(profile.protein.dailyTargetG) &&
+        profile.protein.dailyTargetG >= 20 &&
+        profile.protein.dailyTargetG <= 500)) &&
     isFiniteNumber(profile.dailyTargetG) &&
     profile.dailyTargetG >= CREATINE_MODEL.routineMinimumGPerDay &&
     profile.dailyTargetG <= CREATINE_MODEL.routineReferenceGPerDay &&
@@ -283,8 +294,60 @@ export function isValidTrackerState(value: unknown): value is TrackerState {
     Array.isArray(state.doses) &&
     state.doses.length <= 5_000 &&
     state.doses.every(isValidDoseEntry) &&
-    hasUniqueDoseDates
+    hasUniqueDoseDates &&
+    (state.proteinDoses === undefined ||
+      (Array.isArray(state.proteinDoses) &&
+        state.proteinDoses.length <= 5_000 &&
+        state.proteinDoses.every(
+          (dose) =>
+            dose &&
+            isDateKey(dose.dateKey) &&
+            isFiniteNumber(dose.grams) &&
+            dose.grams > 0 &&
+            dose.grams <= 500,
+        ) &&
+        new Set(state.proteinDoses.map((dose) => dose.dateKey)).size ===
+          state.proteinDoses.length))
   );
+}
+
+export function cloneProfile(profile: Profile): Profile {
+  return {
+    weightKg: profile.weightKg,
+    sex: profile.sex,
+    dailyTargetG: profile.dailyTargetG,
+    timezone: profile.timezone,
+    ...(profile.age === undefined ? {} : { age: profile.age }),
+    ...(profile.skeletalMuscleMassKg === undefined
+      ? {}
+      : { skeletalMuscleMassKg: profile.skeletalMuscleMassKg }),
+    ...(profile.protein === undefined
+      ? {}
+      : {
+          protein: {
+            enabled: profile.protein.enabled,
+            dailyTargetG: profile.protein.dailyTargetG,
+          },
+        }),
+  };
+}
+
+export function cloneTrackerState(state: TrackerState): TrackerState {
+  return {
+    profile: cloneProfile(state.profile),
+    doses: state.doses.map((dose) => ({
+      dateKey: dose.dateKey,
+      grams: dose.grams,
+    })),
+    ...(state.proteinDoses === undefined
+      ? {}
+      : {
+          proteinDoses: state.proteinDoses.map((dose) => ({
+            dateKey: dose.dateKey,
+            grams: dose.grams,
+          })),
+        }),
+  };
 }
 
 function assertTrackerState(state: TrackerState): void {
@@ -334,7 +397,8 @@ export function addDose(state: TrackerState, input: DoseInput): TrackerState {
     : [...state.doses, { dateKey: input.dateKey, grams: input.amount }];
 
   return {
-    profile: { ...state.profile },
+    ...state,
+    profile: cloneProfile(state.profile),
     doses: doses.sort((left, right) =>
       left.dateKey.localeCompare(right.dateKey),
     ),

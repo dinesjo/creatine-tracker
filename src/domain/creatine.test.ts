@@ -143,7 +143,7 @@ describe("creatine estimate", () => {
 
     expect(state.profile).toEqual({
       weightKg: 75,
-      sex: "male",
+      sex: "unspecified",
       dailyTargetG: 5,
       timezone: TIME_ZONE,
     });

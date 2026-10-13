@@ -64,6 +64,10 @@ export function DataTools({
     incoming?.doses.filter((dose) =>
       tracker.doses.some((current) => current.dateKey === dose.dateKey),
     ).length ?? 0;
+  const proteinConflicts =
+    incoming?.proteinDoses?.filter((dose) =>
+      tracker.proteinDoses?.some((current) => current.dateKey === dose.dateKey),
+    ).length ?? 0;
   function restore() {
     if (!incoming) return;
     try {
@@ -146,6 +150,9 @@ export function DataTools({
           <p className="modal-intro">
             This file contains {incoming.doses.length} daily entries and a{" "}
             {incoming.profile.dailyTargetG} g routine goal.
+            {incoming.proteinDoses?.length
+              ? ` It also contains ${incoming.proteinDoses.length} protein days.`
+              : ""}
           </p>
           <fieldset className="import-options">
             <legend>How should these entries be imported?</legend>
@@ -162,6 +169,9 @@ export function DataTools({
                   Keep your preferences and existing totals. {conflicts}{" "}
                   overlapping {conflicts === 1 ? "day stays" : "days stay"}{" "}
                   unchanged.
+                  {incoming.proteinDoses?.length
+                    ? ` Existing protein totals stay unchanged on ${proteinConflicts} overlapping days.`
+                    : ""}
                 </small>
               </span>
             </label>

@@ -28,6 +28,10 @@ import { useNavigation, type View } from "./hooks/useNavigation";
 import { usePwa } from "./hooks/usePwa";
 import { InstallCard } from "./components/InstallCard";
 import { SceneBoundary } from "./components/SceneBoundary";
+import { logProteinG } from "./domain/protein";
+import { ProteinCard } from "./components/ProteinCard";
+import { ProteinSettings } from "./components/ProteinSettings";
+type LogKind = "creatine" | "protein";
 const CreatineScene = lazy(() =>
   import("./components/CreatineScene").then((module) => ({
     default: module.CreatineScene,
@@ -58,13 +62,17 @@ function Week({
   tracker,
   todayKey,
   onSelect,
+  kind = "creatine",
 }: {
   tracker: TrackerState;
   todayKey: string;
   onSelect: (date: string) => void;
+  kind?: LogKind;
 }) {
   const totals = new Map(
-    tracker.doses.map((dose) => [dose.dateKey, dose.grams]),
+    (kind === "protein" ? (tracker.proteinDoses ?? []) : tracker.doses).map(
+      (dose) => [dose.dateKey, dose.grams],
+    ),
   );
   const days = Array.from({ length: 7 }, (_, index) =>
     shiftDateKey(todayKey, index - 6),
@@ -88,7 +96,7 @@ function Week({
               className={`week-day ${grams > 0 ? "is-logged" : ""} ${key === todayKey ? "is-today" : ""}`}
               key={key}
               onClick={() => onSelect(key)}
-              aria-label={`${dayLabel(key)}: ${number(grams)} grams. Add a dose.`}
+              aria-label={`${dayLabel(key)}: ${number(grams)} grams${kind === "protein" ? " protein" : ""}. Add an entry.`}
             >
               <span className="day-name">
                 {dayLabel(key, { weekday: "short" })}
@@ -108,7 +116,9 @@ function Week({
         })}
       </div>
       <p className="week-caption">
-        Tap a day to add an entry. A missed day doesn’t reset your progress.
+        {kind === "protein"
+          ? "Tap a day to record protein you ate."
+          : "Tap a day to add an entry. Muscle stores change gradually."}
       </p>
     </section>
   );
@@ -251,6 +261,36 @@ function Guide({ tracker }: { tracker: TrackerState }) {
             </div>
           </details>
         )}
+        {(tracker.profile.protein?.enabled ||
+          Boolean(tracker.proteinDoses?.length)) && (
+          <details className="paper disclosure">
+            <summary>Protein in your routine</summary>
+            <div>
+              <p>
+                Protein helps build and repair tissue. Common guidance for
+                healthy athletes is about 1.2–2.0 g/kg/day from food and
+                supplements together. Individual needs vary.
+              </p>
+              <p>
+                At the current {number(tracker.profile.weightKg)} kg profile,
+                that range is {number(tracker.profile.weightKg * 1.2)}–
+                {number(tracker.profile.weightKg * 2)} g/day. Your Core goal is
+                chosen manually; the initial 120 g is an example.
+              </p>
+              <p>
+                Record known protein content from nutrition labels or measured
+                portions. Protein entries do not change the creatine estimate.
+              </p>
+              <a
+                href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/#protein"
+                target="_blank"
+                rel="noreferrer"
+              >
+                NIH protein guidance ↗
+              </a>
+            </div>
+          </details>
+        )}
         <details className="paper disclosure">
           <summary>Who is this intended for?</summary>
           <div>
@@ -281,6 +321,8 @@ export default function App() {
   );
   const { view, navigate: changeView } = useNavigation();
   const [logDate, setLogDate] = useState<string | null>(null);
+  const [logKind, setLogKind] = useState<LogKind>("creatine");
+  const [journalKind, setJournalKind] = useState<LogKind>("creatine");
   const [dateChosen, setDateChosen] = useState(false);
   const [editing, setEditing] = useState<{
     dateKey: string;
@@ -292,10 +334,12 @@ export default function App() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [profileDirty, setProfileDirty] = useState(false);
+  const [proteinDirty, setProteinDirty] = useState(false);
   const [undo, setUndo] = useState<null | {
     dateKey: string;
     before: number;
     after: number;
+    kind: LogKind;
   }>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -325,14 +369,21 @@ export default function App() {
     );
     previousToday.current = estimate.todayKey;
   }, [estimate.todayKey, dateChosen]);
-  const entries = [...tracker.doses].sort((a, b) =>
-    b.dateKey.localeCompare(a.dateKey),
-  );
+  const proteinEnabled = tracker.profile.protein?.enabled ?? false;
+  const proteinToday =
+    tracker.proteinDoses?.find((dose) => dose.dateKey === estimate.todayKey)
+      ?.grams ?? 0;
+  const entries = [
+    ...(journalKind === "protein"
+      ? (tracker.proteinDoses ?? [])
+      : tracker.doses),
+  ].sort((a, b) => b.dateKey.localeCompare(a.dateKey));
   useEffect(() => {
     setLogDate(null);
     setEditing(null);
     setError("");
     setProfileDirty(false);
+    setProteinDirty(false);
   }, [view]);
   function notify(text: string) {
     setMessage(text);
@@ -349,55 +400,68 @@ export default function App() {
       mainRef.current?.focus({ preventScroll: true }),
     );
   }
-  function openLog(date = estimate.todayKey) {
+  function openLog(date = estimate.todayKey, kind: LogKind = "creatine") {
+    setLogKind(kind);
     setEditing(null);
     setLogDate(date);
     setDateChosen(date !== estimate.todayKey);
-    setAmount(String(tracker.profile.dailyTargetG));
+    setAmount(kind === "protein" ? "" : String(tracker.profile.dailyTargetG));
     setError("");
   }
-  function openEdit(dateKey: string, grams: number) {
+  function openEdit(
+    dateKey: string,
+    grams: number,
+    kind: LogKind = "creatine",
+  ) {
+    setLogKind(kind);
     setEditing({ dateKey, before: grams });
     setLogDate(dateKey);
     setDateChosen(true);
     setAmount(String(grams));
     setError("");
   }
-  function commitDose(grams: number, date: string) {
+  function commitDose(grams: number, date: string, kind: LogKind = "creatine") {
     if (!isDateKey(date) || date > estimate.todayKey) {
       setError("Choose today or a past date.");
       return false;
     }
-    if (!Number.isFinite(grams) || grams <= 0 || grams > 50) {
-      setError("Enter an amount above 0 and no more than 50 grams.");
+    const maximum = kind === "protein" ? 500 : 50;
+    if (!Number.isFinite(grams) || grams <= 0 || grams > maximum) {
+      setError(`Enter an amount above 0 and no more than ${maximum} grams.`);
       return false;
     }
     try {
       update((state) => {
         const before =
-          state.doses.find((dose) => dose.dateKey === date)?.grams ?? 0;
+          (kind === "protein" ? (state.proteinDoses ?? []) : state.doses).find(
+            (dose) => dose.dateKey === date,
+          )?.grams ?? 0;
         if (editing && (date !== editing.dateKey || before !== editing.before))
           throw new Error(
             "This entry changed while you were editing. Close and reopen it to review the latest total.",
           );
-        if (!editing && before + grams > 50)
+        if (!editing && before + grams > maximum)
           throw new Error(
-            "This would exceed the 50 g daily logging limit. Check the amount and date.",
+            `This would exceed the ${maximum} g daily logging limit. Check the amount and date.`,
           );
-        const next = editing
-          ? replaceDoseG(state, grams, date)
-          : logDoseG(state, grams, date);
+        const next =
+          kind === "protein"
+            ? logProteinG(state, grams, date, Boolean(editing))
+            : editing
+              ? replaceDoseG(state, grams, date)
+              : logDoseG(state, grams, date);
         setUndo({
           dateKey: date,
           before,
           after: editing ? grams : before + grams,
+          kind,
         });
         return next;
       });
       setLogDate(null);
       setError("");
       notify(
-        `${number(grams)} g ${editing ? "total saved" : "logged"} ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
+        `${number(grams)} g${kind === "protein" ? " protein" : ""} ${editing ? "total saved" : "logged"} ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
       );
       setEditing(null);
       return true;
@@ -408,14 +472,15 @@ export default function App() {
       return false;
     }
   }
-  function remove(date: string) {
+  function remove(date: string, kind: LogKind = "creatine") {
     update((state) => {
-      const removed = state.doses.find((dose) => dose.dateKey === date);
+      const key = kind === "protein" ? "proteinDoses" : "doses";
+      const removed = (state[key] ?? []).find((dose) => dose.dateKey === date);
       if (!removed) return state;
-      setUndo({ dateKey: date, before: removed.grams, after: 0 });
+      setUndo({ dateKey: date, before: removed.grams, after: 0, kind });
       return {
         ...state,
-        doses: state.doses.filter((dose) => dose.dateKey !== date),
+        [key]: (state[key] ?? []).filter((dose) => dose.dateKey !== date),
       };
     });
     notify("Entry removed. You can undo this.");
@@ -424,16 +489,17 @@ export default function App() {
     if (!undo) return;
     let restored = false;
     update((state) => {
+      const key = undo.kind === "protein" ? "proteinDoses" : "doses";
       if (
-        (state.doses.find((dose) => dose.dateKey === undo.dateKey)?.grams ??
-          0) !== undo.after
+        ((state[key] ?? []).find((dose) => dose.dateKey === undo.dateKey)
+          ?.grams ?? 0) !== undo.after
       )
         return state;
       restored = true;
       return {
         ...state,
-        doses: [
-          ...state.doses.filter((dose) => dose.dateKey !== undo.dateKey),
+        [key]: [
+          ...(state[key] ?? []).filter((dose) => dose.dateKey !== undo.dateKey),
           ...(undo.before > 0
             ? [{ dateKey: undo.dateKey, grams: undo.before }]
             : []),
@@ -448,6 +514,7 @@ export default function App() {
     );
   }
   const preview = useMemo(() => {
+    if (logKind === "protein") return estimate;
     const grams = Number(amount);
     if (
       !logDate ||
@@ -467,7 +534,7 @@ export default function App() {
     } catch {
       return estimate;
     }
-  }, [amount, logDate, tracker, now, estimate, editing]);
+  }, [amount, logDate, tracker, now, estimate, editing, logKind]);
   return (
     <div className="app-shell">
       <a
@@ -528,14 +595,14 @@ export default function App() {
                   : "A new version of Core is available."}
               </strong>
               <p>
-                {profileDirty || logDate !== null
+                {profileDirty || proteinDirty || logDate !== null
                   ? "Save or close your unfinished edits before updating."
                   : "Your saved journal will be kept when you update."}
               </p>
             </div>
             <button
               className="button primary small"
-              disabled={profileDirty || logDate !== null}
+              disabled={profileDirty || proteinDirty || logDate !== null}
               onClick={() => void pwa.update()}
             >
               Update app
@@ -582,99 +649,111 @@ export default function App() {
               : view === "history"
                 ? "The journal."
                 : view === "guide"
-                  ? "Understand creatine."
+                  ? proteinEnabled
+                    ? "Understand your routine."
+                    : "Understand creatine."
                   : "Your preferences."}
           </h1>
           <p>
             {view === "today"
-              ? "A simple record of your daily creatine."
+              ? proteinEnabled
+                ? "A simple record of creatine and protein."
+                : "A simple record of your daily creatine."
               : view === "history"
                 ? "A simple record of what you actually take."
                 : view === "guide"
-                  ? "The science behind your routine, without the guesswork."
+                  ? "The evidence behind your routine and its estimates."
                   : "Set your routine and keep your data close."}
           </p>
         </div>
         {view === "today" && (
           <>
             <div className="today-layout">
-              <section
-                className={`paper daily-card ${complete ? "is-complete" : ""}`}
-                aria-labelledby="daily-title"
-              >
-                <div className="card-top">
-                  <h2 id="daily-title">Daily creatine</h2>
-                  <span className="quiet">Monohydrate</span>
-                </div>
-                <div className="daily-reading">
-                  <div>
-                    <strong data-long={number(estimate.todayDoseG).length >= 3}>
-                      {number(estimate.todayDoseG)}
-                    </strong>
-                    <span> / {number(tracker.profile.dailyTargetG)} g</span>
-                    <p>
-                      {complete
-                        ? "Your routine is logged."
-                        : estimate.todayDoseG > 0
-                          ? `${number(estimate.remainingTodayG)} g left in your daily goal`
-                          : "Ready when you are."}
-                    </p>
+              <div className="daily-stack">
+                <section
+                  className={`paper daily-card ${complete ? "is-complete" : ""}`}
+                  aria-labelledby="daily-title"
+                >
+                  <div className="card-top">
+                    <h2 id="daily-title">Daily creatine</h2>
+                    <span className="quiet">Monohydrate</span>
                   </div>
-                  <svg
-                    className="daily-ring"
-                    viewBox="0 0 64 64"
-                    role="img"
-                    aria-label={`${number(estimate.todayDoseG)} of ${number(tracker.profile.dailyTargetG)} grams logged`}
+                  <div className="daily-reading">
+                    <div>
+                      <strong
+                        data-long={number(estimate.todayDoseG).length >= 3}
+                      >
+                        {number(estimate.todayDoseG)}
+                      </strong>
+                      <span> / {number(tracker.profile.dailyTargetG)} g</span>
+                      <p>
+                        {complete
+                          ? "Your routine is logged."
+                          : estimate.todayDoseG > 0
+                            ? `${number(estimate.remainingTodayG)} g left in your daily goal`
+                            : "No creatine logged yet."}
+                      </p>
+                    </div>
+                    <svg
+                      className="daily-ring"
+                      viewBox="0 0 64 64"
+                      role="img"
+                      aria-label={`${number(estimate.todayDoseG)} of ${number(tracker.profile.dailyTargetG)} grams logged`}
+                    >
+                      <circle className="ring-track" cx="32" cy="32" r="27" />
+                      <circle
+                        className="ring-fill"
+                        cx="32"
+                        cy="32"
+                        r="27"
+                        style={
+                          {
+                            "--ring-progress": Math.min(
+                              1,
+                              estimate.todayDoseG /
+                                tracker.profile.dailyTargetG,
+                            ),
+                          } as CSSProperties
+                        }
+                      />
+                      {complete && <path d="m21 32 7 7 15-16" />}
+                    </svg>
+                  </div>
+                  <button
+                    type="button"
+                    className={`button ${complete ? "secondary" : "primary"} log-primary`}
+                    onClick={() => {
+                      if (complete) openLog();
+                      else
+                        commitDose(estimate.remainingTodayG, estimate.todayKey);
+                    }}
                   >
-                    <circle className="ring-track" cx="32" cy="32" r="27" />
-                    <circle
-                      className="ring-fill"
-                      cx="32"
-                      cy="32"
-                      r="27"
-                      style={
-                        {
-                          "--ring-progress": Math.min(
-                            1,
-                            estimate.todayDoseG / tracker.profile.dailyTargetG,
-                          ),
-                        } as CSSProperties
-                      }
-                    />
-                    {complete ? (
-                      <path d="m21 32 7 7 15-16" />
-                    ) : (
-                      <path d="M32 24v16m-8-8h16" />
-                    )}
-                  </svg>
-                </div>
-                <button
-                  type="button"
-                  className={`button ${complete ? "secondary" : "primary"} log-primary`}
-                  onClick={() => {
-                    if (complete) openLog();
-                    else
-                      commitDose(estimate.remainingTodayG, estimate.todayKey);
-                  }}
-                >
-                  {complete
-                    ? "Add another dose"
-                    : `Log ${number(estimate.remainingTodayG)} g`}
-                  <Icon name={complete ? "plus" : "arrow"} />
-                </button>
-                <button
-                  type="button"
-                  className="text-button custom-dose"
-                  onClick={() => openLog()}
-                >
-                  Other amount or date
-                </button>
-                {error && !logDate && (
-                  <p role="alert" className="form-error">
-                    {error}
-                  </p>
+                    {complete
+                      ? "Add another dose"
+                      : `Log ${number(estimate.remainingTodayG)} g`}
+                    <Icon name={complete ? "plus" : "arrow"} />
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button custom-dose"
+                    onClick={() => openLog()}
+                  >
+                    Other amount or date
+                  </button>
+                  {error && !logDate && (
+                    <p role="alert" className="form-error">
+                      {error}
+                    </p>
+                  )}
+                </section>
+                {proteinEnabled && (
+                  <ProteinCard
+                    total={proteinToday}
+                    goal={tracker.profile.protein!.dailyTargetG}
+                    onLog={() => openLog(estimate.todayKey, "protein")}
+                  />
                 )}
-              </section>
+              </div>
               <section className="anatomy-card" aria-labelledby="anatomy-title">
                 <div className="anatomy-heading">
                   <div>
@@ -718,10 +797,10 @@ export default function App() {
                   <div className="model-progress-context">
                     <span>
                       {!hasHistory
-                        ? "Your first entry starts the estimate"
+                        ? "Your first creatine entry starts the estimate"
                         : saturated
                           ? "Maintenance phase"
-                          : `~${estimate.routineDaysRemaining} dose days to model ceiling`}
+                          : `~${estimate.routineDaysRemaining} more routine days`}
                     </span>
                     <p>
                       {!hasHistory
@@ -767,17 +846,43 @@ export default function App() {
         )}
         {view === "history" && (
           <>
+            {(proteinEnabled || Boolean(tracker.proteinDoses?.length)) && (
+              <div
+                className="journal-tabs"
+                role="group"
+                aria-label="Journal category"
+              >
+                {(["creatine", "protein"] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={journalKind === kind}
+                    onClick={() => {
+                      setJournalKind(kind);
+                      setVisibleEntries(30);
+                    }}
+                  >
+                    {kind === "protein" ? "Protein" : "Creatine"}
+                  </button>
+                ))}
+              </div>
+            )}
             <Week
               tracker={tracker}
               todayKey={estimate.todayKey}
-              onSelect={openLog}
+              kind={journalKind}
+              onSelect={(date) => openLog(date, journalKind)}
             />
             <section className="paper journal">
               <div className="section-heading">
-                <h2>All entries</h2>
+                <h2>
+                  {journalKind === "protein"
+                    ? "Protein entries"
+                    : "All entries"}
+                </h2>
                 <button
                   className="button secondary small"
-                  onClick={() => openLog()}
+                  onClick={() => openLog(estimate.todayKey, journalKind)}
                 >
                   <Icon name="plus" size={16} />
                   Add entry
@@ -786,9 +891,20 @@ export default function App() {
               {entries.length === 0 ? (
                 <div className="empty-state">
                   <Icon name="history" size={32} />
-                  <h3>Your routine starts here.</h3>
-                  <p>Log your first dose to begin your journal.</p>
-                  <button className="text-button" onClick={() => openLog()}>
+                  <h3>
+                    {journalKind === "protein"
+                      ? "Your protein log starts here."
+                      : "Your routine starts here."}
+                  </h3>
+                  <p>
+                    {journalKind === "protein"
+                      ? "Record a known protein amount to begin."
+                      : "Log your first dose to begin your journal."}
+                  </p>
+                  <button
+                    className="text-button"
+                    onClick={() => openLog(estimate.todayKey, journalKind)}
+                  >
                     Add your first entry
                     <Icon name="arrow" size={16} />
                   </button>
@@ -820,14 +936,16 @@ export default function App() {
                       <button
                         className="icon-button"
                         type="button"
-                        onClick={() => openEdit(dose.dateKey, dose.grams)}
+                        onClick={() =>
+                          openEdit(dose.dateKey, dose.grams, journalKind)
+                        }
                         aria-label={`Edit total on ${formatDateKey(dose.dateKey, "en-GB")}`}
                       >
                         <Icon name="settings" size={16} />
                       </button>
                       <button
                         className="icon-button remove-button"
-                        onClick={() => remove(dose.dateKey)}
+                        onClick={() => remove(dose.dateKey, journalKind)}
                         aria-label={`Remove ${number(dose.grams)} g on ${formatDateKey(dose.dateKey, "en-GB")}`}
                       >
                         <Icon name="close" size={16} />
@@ -858,8 +976,17 @@ export default function App() {
                   profile={tracker.profile}
                   onDirtyChange={setProfileDirty}
                   onSave={(profile) => {
-                    update((state) => ({ ...state, profile }));
-                    notify("Preferences saved.");
+                    update((state) => ({
+                      ...state,
+                      profile: {
+                        ...state.profile,
+                        weightKg: profile.weightKg,
+                        dailyTargetG: profile.dailyTargetG,
+                        skeletalMuscleMassKg: profile.skeletalMuscleMassKg,
+                        timezone: profile.timezone,
+                      },
+                    }));
+                    notify("Preferences updated.");
                   }}
                 />
               </section>
@@ -879,6 +1006,17 @@ export default function App() {
                 </span>
               </aside>
             </div>
+            <ProteinSettings
+              profile={tracker.profile}
+              onDirtyChange={setProteinDirty}
+              onChange={(protein) => {
+                update((state) => ({
+                  ...state,
+                  profile: { ...state.profile, protein },
+                }));
+                notify("Protein preferences updated.");
+              }}
+            />
             <DataTools
               tracker={tracker}
               todayKey={estimate.todayKey}
@@ -940,7 +1078,15 @@ export default function App() {
       )}
       {logDate !== null && (
         <Modal
-          title={editing ? "Edit daily total" : "Log creatine"}
+          title={
+            editing
+              ? logKind === "protein"
+                ? "Edit protein total"
+                : "Edit daily total"
+              : logKind === "protein"
+                ? "Log protein"
+                : "Log creatine"
+          }
           onClose={() => {
             setLogDate(null);
             setError("");
@@ -955,6 +1101,7 @@ export default function App() {
               commitDose(
                 Number(values.get("amount")),
                 editing ? editing.dateKey : String(values.get("date") ?? ""),
+                logKind,
               );
             }}
             noValidate
@@ -962,10 +1109,14 @@ export default function App() {
             <p className="modal-intro">
               {editing
                 ? "Update the recorded total for this day. This replaces the previous amount."
-                : "Record the grams of creatine monohydrate you took. Daily entries are added together."}
+                : logKind === "protein"
+                  ? "Record known protein content from a label or measured portion. Daily entries are added together."
+                  : "Record the grams of creatine monohydrate you took. Daily entries are added together."}
             </p>
             <label className="field-label" htmlFor="dose-amount">
-              Amount in grams
+              {logKind === "protein"
+                ? "Protein amount in grams"
+                : "Amount in grams"}
             </label>
             <div className="amount-input">
               <input
@@ -975,16 +1126,24 @@ export default function App() {
                 autoFocus
                 type="number"
                 min="0.1"
-                max="50"
+                max={logKind === "protein" ? "500" : "50"}
                 step="0.1"
                 inputMode="decimal"
                 value={amount}
+                placeholder={logKind === "protein" ? "0" : undefined}
                 onChange={(event) => setAmount(event.target.value)}
               />
               <span>g</span>
             </div>
-            <div className="dose-presets" aria-label="Dose presets">
-              {[3, 5].map((grams) => (
+            <div
+              className="dose-presets"
+              aria-label={
+                logKind === "protein"
+                  ? "Protein amount presets"
+                  : "Creatine dose presets"
+              }
+            >
+              {(logKind === "protein" ? [20, 30] : [3, 5]).map((grams) => (
                 <button
                   type="button"
                   key={grams}
@@ -1016,22 +1175,23 @@ export default function App() {
                 setDateChosen(true);
               }}
             />
-            {Number(amount) >= 3 && (
+            {logKind === "creatine" && Number(amount) >= 3 && (
               <div className="dose-preview">
                 <span>Estimated buildup after this entry</span>
                 <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
               </div>
             )}
-            {(editing
-              ? Number(amount)
-              : Number(amount) +
-                (tracker.doses.find((dose) => dose.dateKey === logDate)
-                  ?.grams ?? 0)) > estimate.loadingReferenceGPerDay && (
-              <p className="caution">
-                Above the model’s loading reference. Added effect is capped;
-                check your amount.
-              </p>
-            )}
+            {logKind === "creatine" &&
+              (editing
+                ? Number(amount)
+                : Number(amount) +
+                  (tracker.doses.find((dose) => dose.dateKey === logDate)
+                    ?.grams ?? 0)) > estimate.loadingReferenceGPerDay && (
+                <p className="caution">
+                  Above the model’s loading reference. Added effect is capped;
+                  check your amount.
+                </p>
+              )}
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -1042,7 +1202,9 @@ export default function App() {
               <Icon name="check" size={18} />
             </button>
             <p className="modal-footnote">
-              An intake log, not a dose recommendation.
+              {logKind === "protein"
+                ? "Protein content, not the weight of your food."
+                : "An intake log, not a dose recommendation."}
             </p>
           </form>
         </Modal>

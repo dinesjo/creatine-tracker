@@ -185,3 +185,36 @@ describe("tracker persistence", () => {
     expect(saveTrackerState(invalidState, new MemoryStorage())).toBe(false);
   });
 });
+
+describe("nutrition storage migration", () => {
+  it("loads a version-one creatine journal as a migration without changing its history", () => {
+    const storage = new MemoryStorage();
+    const state = logDoseG(
+      createInitialState(NOW, TIME_ZONE),
+      25,
+      "2026-07-14",
+    );
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify({ version: 1, state }));
+    expect(loadTrackerStateResult(storage, NOW, TIME_ZONE)).toEqual({
+      status: "loaded",
+      source: "legacy",
+      state,
+    });
+    expect(JSON.parse(storage.getItem(TRACKER_STORAGE_KEY)!).version).toBe(1);
+  });
+  it("round-trips optional protein settings and dated history in version two", () => {
+    const storage = new MemoryStorage();
+    const initial = createInitialState(NOW, TIME_ZONE);
+    const state = {
+      ...initial,
+      profile: {
+        ...initial.profile,
+        protein: { enabled: true, dailyTargetG: 130 },
+      },
+      proteinDoses: [{ dateKey: "2026-07-15", grams: 50 }],
+    };
+    expect(saveTrackerState(state, storage)).toBe(true);
+    expect(loadTrackerState(storage, NOW, TIME_ZONE)).toEqual(state);
+    expect(JSON.parse(storage.getItem(TRACKER_STORAGE_KEY)!).version).toBe(2);
+  });
+});

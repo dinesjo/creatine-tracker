@@ -1,5 +1,6 @@
 import {
   createDefaultProfile,
+  cloneTrackerState,
   createInitialState,
   getSystemTimeZone,
   isIanaTimeZone,
@@ -12,7 +13,7 @@ import {
 } from "../domain/creatine";
 
 export const TRACKER_STORAGE_KEY = "creatine-tracker:state";
-export const TRACKER_STORAGE_VERSION = 1;
+export const TRACKER_STORAGE_VERSION = 2;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -20,8 +21,8 @@ export interface StorageLike {
   removeItem?(key: string): void;
 }
 
-interface StoredEnvelopeV1 {
-  version: 1;
+interface StoredEnvelope {
+  version: 2;
   state: TrackerState;
 }
 
@@ -75,17 +76,16 @@ function isRecord(value: unknown): value is UnknownRecord {
 }
 
 function cloneState(state: TrackerState): TrackerState {
-  return {
-    profile: { ...state.profile },
-    doses: state.doses.map((dose) => ({ ...dose })),
-  };
+  return cloneTrackerState(state);
 }
 
 function defaultStorage(): StorageLike | undefined {
   try {
-    const candidate = (globalThis as typeof globalThis & {
-      localStorage?: StorageLike;
-    }).localStorage;
+    const candidate = (
+      globalThis as typeof globalThis & {
+        localStorage?: StorageLike;
+      }
+    ).localStorage;
 
     return candidate &&
       typeof candidate.getItem === "function" &&
@@ -98,7 +98,8 @@ function defaultStorage(): StorageLike | undefined {
 }
 
 function decodeCurrent(value: unknown): TrackerState | null {
-  if (!isRecord(value) || value.version !== TRACKER_STORAGE_VERSION) return null;
+  if (!isRecord(value) || value.version !== TRACKER_STORAGE_VERSION)
+    return null;
   if (!isValidTrackerState(value.state)) return null;
   return cloneState(value.state);
 }
@@ -116,7 +117,7 @@ function migrateLegacyProfile(
         : typeof value.bodyWeightKg === "number"
           ? value.bodyWeightKg
           : fallback.weightKg,
-    sex: value.sex === undefined ? fallback.sex : (value.sex as "male"),
+    sex: value.sex === undefined ? fallback.sex : (value.sex as Profile["sex"]),
     dailyTargetG:
       typeof value.dailyTargetG === "number"
         ? value.dailyTargetG
@@ -209,6 +210,12 @@ function decodeStoredState(
         : { status: "invalid" };
     }
 
+    if (value.version === 1) {
+      return isValidTrackerState(value.state)
+        ? { status: "loaded", source: "legacy", state: cloneState(value.state) }
+        : { status: "invalid" };
+    }
+
     if (value.version !== 0) {
       return { status: "unsupported", storedVersion: value.version };
     }
@@ -285,7 +292,7 @@ export function saveTrackerState(
 ): boolean {
   if (!storage || !isValidTrackerState(state)) return false;
 
-  const envelope: StoredEnvelopeV1 = {
+  const envelope: StoredEnvelope = {
     version: TRACKER_STORAGE_VERSION,
     state: cloneState(state),
   };

@@ -60,3 +60,42 @@ describe("portable local backups", () => {
     );
   });
 });
+
+describe("nutrition backup compatibility", () => {
+  it("imports a version-one creatine backup without inventing protein history", () => {
+    const restored = parseBackup(
+      JSON.stringify({
+        format: "creatine-core-backup",
+        version: 1,
+        state: initial,
+      }),
+    );
+    expect(restored).toEqual(initial);
+    expect(restored.proteinDoses).toBeUndefined();
+  });
+  it("retains protein history and preferences, and keeps overlapping protein totals during merge", () => {
+    const current = {
+      ...initial,
+      profile: {
+        ...initial.profile,
+        protein: { enabled: true, dailyTargetG: 120 },
+      },
+      proteinDoses: [{ dateKey: "2026-10-13", grams: 50 }],
+    };
+    const incoming = {
+      ...initial,
+      proteinDoses: [
+        { dateKey: "2026-10-13", grams: 70 },
+        { dateKey: "2026-10-12", grams: 100 },
+      ],
+    };
+    expect(parseBackup(createBackup(current))).toEqual(current);
+    expect(mergeBackup(current, incoming).proteinDoses).toEqual([
+      { dateKey: "2026-10-12", grams: 100 },
+      { dateKey: "2026-10-13", grams: 50 },
+    ]);
+    expect(exportDoseCsv(current)).toBe(
+      "date,creatine_grams,protein_grams\r\n2026-10-13,,50\r\n",
+    );
+  });
+});
