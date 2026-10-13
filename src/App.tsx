@@ -9,7 +9,6 @@ import {
   type CSSProperties,
 } from "react";
 import {
-  CREATINE_MODEL,
   deriveCreatineEstimate,
   formatDateKey,
   isDateKey,
@@ -386,7 +385,6 @@ export default function App() {
   const [logDate, setLogDate] = useState<string | null>(null);
   const [amount, setAmount] = useState("5");
   const [error, setError] = useState("");
-  const [pulse, setPulse] = useState(0);
   const [message, setMessage] = useState("");
   const [undo, setUndo] = useState<null | {
     dateKey: string;
@@ -452,7 +450,6 @@ export default function App() {
         setUndo({ dateKey: date, before, after: before + grams });
         return next;
       });
-      setPulse((value) => value + 1);
       setLogDate(null);
       setError("");
       notify(
@@ -718,19 +715,11 @@ export default function App() {
                       </div>
                     }
                   >
-                    <CreatineScene
-                      currentSaturationPercent={estimate.referenceScalePercent}
-                      previewSaturationPercent={preview.referenceScalePercent}
-                      baselinePercent={
-                        CREATINE_MODEL.centralBaselineSaturationPercent
-                      }
-                      pulseKey={pulse}
-                      reducedMotion={reducedMotion}
-                    />
+                    <CreatineScene reducedMotion={reducedMotion} />
                   </Suspense>
                 </div>
                 <div className="anatomy-caption">
-                  <span>Muscle fascicle · illustrative cutaway</span>
+                  <span>Schematic anatomy · not to scale</span>
                   <span>Drag to explore</span>
                 </div>
                 <div className="model-progress">
