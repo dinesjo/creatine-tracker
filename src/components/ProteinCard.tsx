@@ -1,3 +1,4 @@
+import { formatQuantity } from "../domain/format";
 import { Icon } from "./Icon";
 export function ProteinCard({
   total,
@@ -8,8 +9,7 @@ export function ProteinCard({
   goal: number;
   onLog: () => void;
 }) {
-  const format = (value: number) =>
-    new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 }).format(value);
+  const format = formatQuantity;
   return (
     <section className="paper protein-card" aria-labelledby="protein-title">
       <div className="card-top">
@@ -36,8 +36,9 @@ export function ProteinCard({
         role="progressbar"
         aria-label="Protein recorded toward your chosen daily goal"
         aria-valuemin={0}
-        aria-valuemax={Math.max(goal, total)}
-        aria-valuenow={total}
+        aria-valuemax={goal}
+        aria-valuenow={Math.min(goal, total)}
+        aria-valuetext={`${format(total)} grams recorded; chosen goal ${format(goal)} grams`}
       >
         <span style={{ width: `${Math.min(100, (total / goal) * 100)}%` }} />
       </div>

@@ -30,6 +30,7 @@ import { InstallCard } from "./components/InstallCard";
 import { SceneBoundary } from "./components/SceneBoundary";
 import { logProteinG } from "./domain/protein";
 import { ProteinCard } from "./components/ProteinCard";
+import { formatQuantity } from "./domain/format";
 import { ProteinSettings } from "./components/ProteinSettings";
 type LogKind = "creatine" | "protein";
 const CreatineScene = lazy(() =>
@@ -43,8 +44,7 @@ const navigation = [
   { id: "guide", name: "Guide" },
   { id: "settings", name: "Settings" },
 ] as const;
-const number = (value: number) =>
-  new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 }).format(value);
+const number = formatQuantity;
 function dayLabel(
   key: string,
   options: Intl.DateTimeFormatOptions = {
@@ -332,6 +332,9 @@ export default function App() {
   const previousToday = useRef(estimate.todayKey);
   const [amount, setAmount] = useState("5");
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<
+    "amount" | "date" | "entry" | null
+  >(null);
   const [message, setMessage] = useState("");
   const [profileDirty, setProfileDirty] = useState(false);
   const [proteinDirty, setProteinDirty] = useState(false);
@@ -423,11 +426,15 @@ export default function App() {
   function commitDose(grams: number, date: string, kind: LogKind = "creatine") {
     if (!isDateKey(date) || date > estimate.todayKey) {
       setError("Choose today or a past date.");
+      setErrorField("date");
+      document.getElementById("dose-date")?.focus();
       return false;
     }
-    const maximum = kind === "protein" ? 500 : 50;
+    const maximum = kind === "protein" ? 500 : editing ? 100 : 50;
     if (!Number.isFinite(grams) || grams <= 0 || grams > maximum) {
       setError(`Enter an amount above 0 and no more than ${maximum} grams.`);
+      setErrorField("amount");
+      document.getElementById("dose-amount")?.focus();
       return false;
     }
     try {
@@ -440,7 +447,7 @@ export default function App() {
           throw new Error(
             "This entry changed while you were editing. Close and reopen it to review the latest total.",
           );
-        if (!editing && before + grams > maximum)
+        if (!editing && before + grams > maximum + 1e-9)
           throw new Error(
             `This would exceed the ${maximum} g daily logging limit. Check the amount and date.`,
           );
@@ -453,7 +460,9 @@ export default function App() {
         setUndo({
           dateKey: date,
           before,
-          after: editing ? grams : before + grams,
+          after: (kind === "protein" ? next.proteinDoses! : next.doses).find(
+            (dose) => dose.dateKey === date,
+          )!.grams,
           kind,
         });
         return next;
@@ -466,6 +475,7 @@ export default function App() {
       setEditing(null);
       return true;
     } catch (reason) {
+      setErrorField("entry");
       setError(
         reason instanceof Error ? reason.message : "Could not log the dose.",
       );
@@ -521,7 +531,7 @@ export default function App() {
       !isDateKey(logDate) ||
       logDate > estimate.todayKey ||
       grams <= 0 ||
-      grams > 50
+      grams > (editing ? 100 : 50)
     )
       return estimate;
     try {
@@ -536,7 +546,18 @@ export default function App() {
     }
   }, [amount, logDate, tracker, now, estimate, editing, logKind]);
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      onKeyDownCapture={(event) => {
+        // Holding Enter or Space should not repeatedly record or remove entries.
+        if (
+          event.repeat &&
+          (event.key === "Enter" ||
+            (event.key === " " && event.target instanceof HTMLButtonElement))
+        )
+          event.preventDefault();
+      }}
+    >
       <a
         href="#main"
         className="skip-link"
@@ -1130,13 +1151,24 @@ export default function App() {
                 data-autofocus="true"
                 autoFocus
                 type="number"
-                min="0.1"
-                max={logKind === "protein" ? "500" : "50"}
-                step="0.1"
+                min="0"
+                max={logKind === "protein" ? "500" : editing ? "100" : "50"}
+                step="any"
+                required
                 inputMode="decimal"
                 value={amount}
                 placeholder={logKind === "protein" ? "0" : undefined}
-                onChange={(event) => setAmount(event.target.value)}
+                onChange={(event) => {
+                  setAmount(event.target.value);
+                  if (errorField === "amount") {
+                    setError("");
+                    setErrorField(null);
+                  }
+                }}
+                aria-invalid={
+                  (Boolean(error) && errorField === "amount") || undefined
+                }
+                aria-describedby={`dose-footnote${error && errorField === "amount" ? " dose-form-error" : ""}`}
               />
               <span>g</span>
             </div>
@@ -1170,16 +1202,31 @@ export default function App() {
               max={estimate.todayKey}
               required
               disabled={Boolean(editing)}
+              aria-invalid={
+                (Boolean(error) && errorField === "date") || undefined
+              }
+              aria-describedby={`dose-date-help${error && errorField === "date" ? " dose-form-error" : ""}`}
               value={logDate}
               onChange={(event) => {
                 setLogDate(event.target.value);
                 setDateChosen(true);
+                if (errorField === "date") {
+                  setError("");
+                  setErrorField(null);
+                }
               }}
               onInput={(event) => {
                 setLogDate(event.currentTarget.value);
                 setDateChosen(true);
+                if (errorField === "date") {
+                  setError("");
+                  setErrorField(null);
+                }
               }}
             />
+            <p className="date-help" id="dose-date-help">
+              Calendar: {tracker.profile.timezone}
+            </p>
             {logKind === "creatine" && Number(amount) >= 3 && (
               <div className="dose-preview">
                 <span>Estimated buildup after this entry</span>
@@ -1198,7 +1245,7 @@ export default function App() {
                 </p>
               )}
             {error && (
-              <p className="form-error" role="alert">
+              <p className="form-error" role="alert" id="dose-form-error">
                 {error}
               </p>
             )}
@@ -1206,7 +1253,7 @@ export default function App() {
               {editing ? "Save daily total" : "Save entry"}
               <Icon name="check" size={18} />
             </button>
-            <p className="modal-footnote">
+            <p className="modal-footnote" id="dose-footnote">
               {logKind === "protein"
                 ? "Protein content, not the weight of your food."
                 : "An intake log, not a dose recommendation."}

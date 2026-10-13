@@ -381,12 +381,13 @@ export function addDose(state: TrackerState, input: DoseInput): TrackerState {
       "The journal has reached its 5,000-day limit. Export a backup before removing older entries.",
     );
   }
-  const combinedGrams = (existing?.grams ?? 0) + input.amount;
-  if (combinedGrams > MAX_SINGLE_DOSE_G) {
+  const rawCombinedGrams = (existing?.grams ?? 0) + input.amount;
+  if (rawCombinedGrams > MAX_SINGLE_DOSE_G + MODEL_EPSILON) {
     throw new RangeError(
       `Daily logged dose cannot exceed ${MAX_SINGLE_DOSE_G} grams`,
     );
   }
+  const combinedGrams = Math.min(rawCombinedGrams, MAX_SINGLE_DOSE_G);
 
   const doses = existing
     ? state.doses.map((dose) =>
@@ -462,10 +463,11 @@ function loadingReferenceGPerDay(profile: Profile): number {
 }
 
 function fillGainForDose(doseG: number, profile: Profile): number {
-  if (doseG < CREATINE_MODEL.routineMinimumGPerDay) return 0;
+  if (doseG + MODEL_EPSILON < CREATINE_MODEL.routineMinimumGPerDay) return 0;
 
   const routineGain = 1 / CREATINE_MODEL.routineFillDays;
-  if (doseG <= CREATINE_MODEL.routineReferenceGPerDay) return routineGain;
+  if (doseG <= CREATINE_MODEL.routineReferenceGPerDay + MODEL_EPSILON)
+    return routineGain;
 
   const loadingDoseG = loadingReferenceGPerDay(profile);
   const loadingGain = 1 / CREATINE_MODEL.loadingFillDays;
@@ -480,11 +482,12 @@ function fillGainForDose(doseG: number, profile: Profile): number {
 }
 
 function applyDailyDose(fill: number, doseG: number, profile: Profile): number {
-  if (doseG >= CREATINE_MODEL.routineMinimumGPerDay) {
+  if (doseG + MODEL_EPSILON >= CREATINE_MODEL.routineMinimumGPerDay) {
     return clamp01(fill + fillGainForDose(doseG, profile));
   }
 
-  if (doseG >= CREATINE_MODEL.maintenanceReferenceGPerDay) return fill;
+  if (doseG + MODEL_EPSILON >= CREATINE_MODEL.maintenanceReferenceGPerDay)
+    return fill;
 
   const missedMaintenanceFraction =
     (CREATINE_MODEL.maintenanceReferenceGPerDay - doseG) /
@@ -503,6 +506,7 @@ function dailyTotals(state: TrackerState): Map<string, number> {
 function calculateFillFraction(
   state: TrackerState,
   currentDateKey: string,
+  currentDoseOverride?: number,
 ): number {
   const totals = dailyTotals(state);
   const completedDates = [...totals.keys()]
@@ -532,8 +536,11 @@ function calculateFillFraction(
     fill = clamp01(fill - missedDays / CREATINE_MODEL.washoutDays);
   }
 
-  const currentDoseG = totals.get(currentDateKey) ?? 0;
-  if (currentDoseG >= CREATINE_MODEL.maintenanceReferenceGPerDay) {
+  const currentDoseG = currentDoseOverride ?? totals.get(currentDateKey) ?? 0;
+  if (
+    currentDoseG + MODEL_EPSILON >=
+    CREATINE_MODEL.maintenanceReferenceGPerDay
+  ) {
     fill = applyDailyDose(fill, currentDoseG, state.profile);
   }
 
@@ -587,8 +594,12 @@ export function deriveCreatineEstimate(
   let fillAfterTodaysPlan = fillFraction;
 
   if (remainingTodayG > 0) {
-    const plannedState = logDoseG(state, remainingTodayG, todayKey);
-    const candidateFill = calculateFillFraction(plannedState, todayKey);
+    // Projections do not create entries or consume the journal's capacity.
+    const candidateFill = calculateFillFraction(
+      state,
+      todayKey,
+      todayDoseG + remainingTodayG,
+    );
 
     // Keep adherence (remainingTodayG) separate from modeled saturation work:
     // extra grams that do not advance this estimate are not part of its plan.

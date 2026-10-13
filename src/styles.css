@@ -2185,3 +2185,10 @@ h2 {
     grid-row: 1;
   }
 }
+.date-help {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 7px 0 0;
+  overflow-wrap: anywhere;
+}

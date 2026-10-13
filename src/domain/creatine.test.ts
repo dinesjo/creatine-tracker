@@ -126,6 +126,26 @@ describe("creatine estimate", () => {
       deriveCreatineEstimate(logDoseG(single, 20, "2026-07-16"), NOW),
     ).toEqual(deriveCreatineEstimate(single, NOW));
   });
+  it("does not mistake fractional summation noise for a below-routine dose", () => {
+    let state = createInitialState(NOW, TIME_ZONE);
+    for (let i = 0; i < 10; i++) state = logDoseG(state, 0.3, "2026-07-15");
+    expect(deriveCreatineEstimate(state, NOW).fillFraction).toBeCloseTo(1 / 28);
+    expect(
+      deriveCreatineEstimate(state, atDate("2026-07-16")).fillFraction,
+    ).toBeCloseTo(1 / 28);
+    let maintained = routineStateEndingOn("2026-07-14");
+    for (let i = 0; i < 10; i++)
+      maintained = logDoseG(maintained, 0.2, "2026-07-15");
+    expect(
+      deriveCreatineEstimate(maintained, atDate("2026-07-16")).fillFraction,
+    ).toBe(1);
+  });
+  it("accepts an exactly full daily total despite addition noise and rejects a real excess", () => {
+    let state = createInitialState(NOW, TIME_ZONE);
+    for (let i = 0; i < 1000; i++) state = logDoseG(state, 0.1, "2026-07-15");
+    expect(state.doses[0].grams).toBeCloseTo(100, 8);
+    expect(() => logDoseG(state, 0.01, "2026-07-15")).toThrow();
+  });
   it("rejects a new date at the storage limit without producing an invalid state", () => {
     const initial = createInitialState(NOW, TIME_ZONE);
     const state = {
@@ -135,6 +155,8 @@ describe("creatine estimate", () => {
         grams: 3,
       })),
     };
+    expect(deriveCreatineEstimate(state, NOW).routineDaysRemaining).toBe(28);
+    expect(state.doses).toHaveLength(5000);
     expect(() => logDoseG(state, 5, "2026-07-15")).toThrow(/5,000-day limit/);
     expect(logDoseG(state, 2, "2010-01-01").doses).toHaveLength(5000);
   });

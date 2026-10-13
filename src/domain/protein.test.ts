@@ -47,6 +47,14 @@ describe("independent protein tracking", () => {
     (grams) =>
       expect(() => logProteinG(initial, grams, "2026-10-13")).toThrow(),
   );
+  it("accepts a fractional sum at the daily cap without an invalid state", () => {
+    let state = initial;
+    for (let i = 0; i < 5000; i++)
+      state = logProteinG(state, 0.1, "2026-10-13");
+    expect(state.proteinDoses![0].grams).toBeCloseTo(500, 8);
+    expect(isValidTrackerState(state)).toBe(true);
+    expect(() => logProteinG(state, 0.01, "2026-10-13")).toThrow();
+  });
   it("corrects a total and prevents over-limit or duplicate date data", () => {
     const state = logProteinG(initial, 400, "2026-10-13");
     expect(() => logProteinG(state, 101, "2026-10-13")).toThrow(

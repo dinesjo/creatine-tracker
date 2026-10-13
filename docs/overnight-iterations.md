@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 67 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 71 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -39,3 +39,5 @@ Optional protein tracking now records known gram amounts in a separate journal, 
 Anatomy refinement moves capillaries into packing gaps, keeps nuclei beneath the single-fiber membrane, wraps the reticular mesh around myofibrils, and fits the specimen throughout rotation. Browser checks covered drag followed by button rotation, both cutaway views and expanding the anatomical explanation without clipping. Geometry tests check clearance and rotated camera bounds.
 
 Settings now shares one aligned content column and gives narrow screens full-width field descriptions. Two-tab Browser checks confirmed that an unfinished 80 kg body-weight input and 140 g protein goal survive external saves of 85 kg and 150 g, with explicit controls to load the saved values. Installation instructions appear in production builds only.
+
+Calculation hardening treats floating-point sums near the 2 g and 3 g anchors consistently, accepts exact cap totals despite addition noise, and keeps projections read-only at the 5,000-day limit. Tiny positive quantities display as less than 0.001 g instead of zero. Browser verified field-specific dose errors and a held Enter submission producing exactly one tiny entry, then undo.

@@ -24,11 +24,12 @@ export function logProteinG(
     throw new Error(
       "The protein journal has reached its 5,000-day limit. Export a backup first.",
     );
-  const total = replace ? grams : (existing?.grams ?? 0) + grams;
-  if (total > MAX_DAILY_PROTEIN_G)
+  const rawTotal = replace ? grams : (existing?.grams ?? 0) + grams;
+  if (rawTotal > MAX_DAILY_PROTEIN_G + 1e-9)
     throw new Error(
       "This would exceed the 500 g daily logging limit. Check the amount and date.",
     );
+  const total = Math.min(rawTotal, MAX_DAILY_PROTEIN_G);
   return {
     ...state,
     profile: cloneProfile(state.profile),
