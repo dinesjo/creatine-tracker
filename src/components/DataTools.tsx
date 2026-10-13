@@ -165,6 +165,7 @@ export function DataTools({
             <label>
               <input
                 type="radio"
+                disabled={saving}
                 name="import-mode"
                 checked={mode === "merge"}
                 onChange={() => setMode("merge")}
@@ -184,6 +185,7 @@ export function DataTools({
             <label>
               <input
                 type="radio"
+                disabled={saving}
                 name="import-mode"
                 checked={mode === "replace"}
                 onChange={() => setMode("replace")}

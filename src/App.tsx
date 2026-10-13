@@ -67,7 +67,7 @@ function Week({
 }: {
   tracker: TrackerState;
   todayKey: string;
-  onSelect: (date: string) => void;
+  onSelect: (date: string, grams?: number) => void;
   kind?: LogKind;
 }) {
   const totals = new Map(
@@ -96,18 +96,16 @@ function Week({
               type="button"
               className={`week-day ${grams > 0 ? "is-logged" : ""} ${key === todayKey ? "is-today" : ""}`}
               key={key}
-              onClick={() => onSelect(key)}
-              aria-label={`${dayLabel(key)}: ${number(grams)} grams${kind === "protein" ? " protein" : ""}. Add an entry.`}
+              onClick={() => onSelect(key, totals.get(key))}
+              aria-current={key === todayKey ? "date" : undefined}
+              aria-label={`${dayLabel(key)}: ${grams > 0 ? `${number(grams)} grams ${kind}. Edit total.` : `No ${kind} entry recorded. Add an entry.`}`}
             >
               <span className="day-name">
                 {dayLabel(key, { weekday: "short" })}
               </span>
               <span className="day-circle">
-                {grams > 0 ? (
-                  <Icon name="check" size={18} />
-                ) : (
-                  dayLabel(key, { day: "numeric" })
-                )}
+                <span>{dayLabel(key, { day: "numeric" })}</span>
+                {grams > 0 && <Icon name="check" size={10} />}
               </span>
               <span className="day-amount">
                 {grams > 0 ? `${number(grams)} g` : "—"}
@@ -118,8 +116,8 @@ function Week({
       </div>
       <p className="week-caption">
         {kind === "protein"
-          ? "Tap a day to record protein you ate."
-          : "Tap a day to add an entry. Muscle stores change gradually."}
+          ? "Tap a day to add or edit its protein record."
+          : "Tap a day to add or edit its record. Muscle stores change gradually."}
       </p>
     </section>
   );
@@ -995,7 +993,9 @@ export default function App() {
             <Week
               tracker={tracker}
               todayKey={estimate.todayKey}
-              onSelect={openLog}
+              onSelect={(date, grams) =>
+                grams === undefined ? openLog(date) : openEdit(date, grams)
+              }
             />
             <button className="guide-teaser" onClick={() => navigate("guide")}>
               <div className="teaser-icon">
@@ -1325,6 +1325,7 @@ export default function App() {
               );
             }}
             noValidate
+            aria-busy={saving}
           >
             <p className="modal-intro">
               {editing
@@ -1349,6 +1350,7 @@ export default function App() {
                 max={logKind === "protein" ? "500" : editing ? "100" : "50"}
                 step="any"
                 required
+                disabled={saving}
                 inputMode="decimal"
                 value={amount}
                 placeholder={logKind === "protein" ? "0" : undefined}
@@ -1379,7 +1381,14 @@ export default function App() {
                   type="button"
                   key={grams}
                   aria-pressed={Number(amount) === grams}
-                  onClick={() => setAmount(String(grams))}
+                  disabled={saving}
+                  onClick={() => {
+                    setAmount(String(grams));
+                    if (errorField === "amount") {
+                      setError("");
+                      setErrorField(null);
+                    }
+                  }}
                 >
                   {grams} g
                 </button>
@@ -1395,7 +1404,7 @@ export default function App() {
               type="date"
               max={estimate.todayKey}
               required
-              disabled={Boolean(editing)}
+              disabled={Boolean(editing) || saving}
               aria-invalid={
                 (Boolean(error) && errorField === "date") || undefined
               }

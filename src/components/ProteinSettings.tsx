@@ -102,13 +102,14 @@ export function ProteinSettings({
         </p>
       )}
       {enabled && (
-        <form onSubmit={save} noValidate>
+        <form onSubmit={save} noValidate aria-busy={saving}>
           {externalChange && (
             <div className="draft-notice" role="status">
               <p>Your saved protein goal changed. Your draft is still here.</p>
               <button
                 type="button"
                 className="text-button"
+                disabled={saving}
                 onClick={() => {
                   setGoal(String(savedGoal));
                   setError("");
@@ -131,6 +132,7 @@ export function ProteinSettings({
               <input
                 id="protein-goal"
                 name="protein-goal"
+                disabled={saving}
                 type="number"
                 inputMode="decimal"
                 min="20"

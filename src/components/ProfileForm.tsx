@@ -145,7 +145,12 @@ export function ProfileForm({
     setExternalChange(false);
   }
   return (
-    <form onSubmit={submit} className="settings-form" noValidate>
+    <form
+      onSubmit={submit}
+      className="settings-form"
+      noValidate
+      aria-busy={saving}
+    >
       {externalChange && (
         <div className="draft-notice" role="status">
           <p>
@@ -155,6 +160,7 @@ export function ProfileForm({
           <button
             type="button"
             className="text-button"
+            disabled={saving}
             onClick={() => {
               setValues(savedValues);
               setError(null);
@@ -176,6 +182,7 @@ export function ProfileForm({
           <input
             id="target"
             name="target"
+            disabled={saving}
             type="number"
             min="3"
             max="5"
@@ -202,6 +209,7 @@ export function ProfileForm({
           <input
             id="weight"
             name="weight"
+            disabled={saving}
             type="number"
             min="20"
             max="400"
@@ -229,6 +237,7 @@ export function ProfileForm({
           <input
             id="muscle"
             name="muscle"
+            disabled={saving}
             type="number"
             min="5"
             max="100"
@@ -253,6 +262,7 @@ export function ProfileForm({
         <input
           id="timezone"
           name="timezone"
+          disabled={saving}
           list="timezones"
           required
           value={values.timezone}

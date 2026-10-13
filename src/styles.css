@@ -2371,3 +2371,7 @@ h2 {
 .rotate-back svg {
   transform: rotate(180deg);
 }
+.day-circle {
+  flex-direction: column;
+  gap: 2px;
+}
