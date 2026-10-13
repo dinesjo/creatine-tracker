@@ -2353,3 +2353,18 @@ h2 {
   padding-left: 0;
   justify-content: start;
 }
+.storage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 6px 14px;
+}
+.storage-actions .text-button {
+  min-height: 44px;
+}
+@media (max-width: 700px) {
+  .storage-actions {
+    justify-content: start;
+  }
+}

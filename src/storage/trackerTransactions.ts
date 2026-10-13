@@ -1,7 +1,13 @@
-import { isValidTrackerState, type TrackerState } from "../domain/creatine";
+import {
+  cloneTrackerState,
+  isValidTrackerState,
+  type TrackerState,
+} from "../domain/creatine";
 import {
   loadTrackerStateResult,
   saveTrackerState,
+  readRawTrackerData,
+  type TrackerLoadResult,
   type StorageLike,
 } from "./trackerStore";
 export type StorageStatus = "saved" | "memory-only" | "recovery-needed";
@@ -9,6 +15,8 @@ export type TrackerSession = {
   state: TrackerState;
   status: StorageStatus;
   blocked: boolean;
+  knownSavedState?: TrackerState;
+  externalChanged?: boolean;
 };
 /** Read, validate and write in one critical section. Call under withTrackerLock. */
 export function applyTrackerChange(
@@ -16,21 +24,44 @@ export function applyTrackerChange(
   change: (state: TrackerState) => TrackerState,
   storage?: StorageLike,
 ): TrackerSession {
-  let { state, blocked, status } = session;
+  let { state, blocked, status, knownSavedState, externalChanged } = session;
   if (!blocked && status === "saved") {
     const latest = loadTrackerStateResult(
       storage,
       new Date(),
       state.profile.timezone,
     );
-    if (latest.status === "loaded") state = latest.state;
-    else {
+    if (latest.status === "loaded") {
+      state = latest.state;
+      knownSavedState = latest.state;
+    } else {
       // A cleared or unreadable snapshot must never be resurrected by this tab.
       blocked = true;
       status =
         latest.status === "initial" || latest.status === "unavailable"
           ? "memory-only"
           : "recovery-needed";
+    }
+  }
+  if (!blocked && status === "memory-only") {
+    const latest = loadTrackerStateResult(
+      storage,
+      new Date(),
+      state.profile.timezone,
+    );
+    if (
+      latest.status === "loaded" &&
+      (!knownSavedState || !sameData(latest.state, knownSavedState))
+    ) {
+      blocked = true;
+      externalChanged = true;
+    } else if (
+      latest.status !== "loaded" &&
+      latest.status !== "initial" &&
+      latest.status !== "unavailable"
+    ) {
+      blocked = true;
+      status = "recovery-needed";
     }
   }
   const next = change(state);
@@ -40,7 +71,13 @@ export function applyTrackerChange(
     );
   if (!blocked)
     status = saveTrackerState(next, storage) ? "saved" : "memory-only";
-  return { state: next, status, blocked };
+  return {
+    state: next,
+    status,
+    blocked,
+    knownSavedState: status === "saved" ? next : knownSavedState,
+    externalChanged: status === "saved" ? false : externalChanged,
+  };
 }
 export async function withTrackerLock<T>(work: () => T): Promise<T> {
   let locks: LockManager | undefined;
@@ -75,4 +112,94 @@ export async function withTrackerLock<T>(work: () => T): Promise<T> {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function sameData(a: TrackerState, b: TrackerState) {
+  return (
+    JSON.stringify(cloneTrackerState(a)) ===
+    JSON.stringify(cloneTrackerState(b))
+  );
+}
+export function reconcileStorageEvent(
+  session: TrackerSession,
+  latest: TrackerLoadResult,
+  temporary: boolean,
+): TrackerSession {
+  if (latest.status === "loaded") {
+    if (temporary && !sameData(session.state, latest.state))
+      return {
+        ...session,
+        status: "memory-only",
+        blocked: true,
+        externalChanged: true,
+      };
+    return {
+      state: latest.state,
+      status: "saved",
+      blocked: false,
+      knownSavedState: latest.state,
+    };
+  }
+  return {
+    ...session,
+    blocked: true,
+    status:
+      latest.status === "unavailable" || latest.status === "initial"
+        ? "memory-only"
+        : "recovery-needed",
+  };
+}
+export function recoverTrackerSession(
+  session: TrackerSession,
+  preserveOriginal: (raw: string) => void,
+  storage?: StorageLike,
+): TrackerSession {
+  const latest = loadTrackerStateResult(
+    storage,
+    new Date(),
+    session.state.profile.timezone,
+  );
+  if (latest.status === "loaded")
+    throw new Error(
+      "Valid saved data is already available. Keep a backup of this temporary tracker before loading saved history.",
+    );
+  const original = readRawTrackerData(storage);
+  if (!original.ok)
+    throw new Error(
+      "The original browser data could not be read. It has not been replaced.",
+    );
+  if (original.raw !== null) preserveOriginal(original.raw);
+  // setItem is atomic on failure. Never delete the original before this write.
+  if (!saveTrackerState(session.state, storage))
+    throw new Error(
+      "Storage could not be updated. The original data is still preserved.",
+    );
+  return {
+    state: session.state,
+    status: "saved",
+    blocked: false,
+    knownSavedState: session.state,
+  };
+}
+export function loadSavedSession(
+  session: TrackerSession,
+  preserveTemporary: (state: TrackerState) => void,
+  storage?: StorageLike,
+): TrackerSession {
+  const latest = loadTrackerStateResult(
+    storage,
+    new Date(),
+    session.state.profile.timezone,
+  );
+  if (latest.status !== "loaded")
+    throw new Error(
+      "Valid saved history is not available. Your temporary tracker is still here.",
+    );
+  preserveTemporary(session.state);
+  return {
+    state: latest.state,
+    status: "saved",
+    blocked: false,
+    knownSavedState: latest.state,
+  };
 }

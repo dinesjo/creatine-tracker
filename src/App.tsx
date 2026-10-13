@@ -312,8 +312,18 @@ function Guide({ tracker }: { tracker: TrackerState }) {
   );
 }
 export default function App() {
-  const { tracker, update, saving, storageStatus, recoverStorage } =
-    useTracker();
+  const {
+    tracker,
+    update,
+    saving,
+    storageStatus,
+    recoverStorage,
+    memoryDirty,
+    externalSavedChange,
+    downloadTemporary,
+    downloadOriginal,
+    loadSavedHistory,
+  } = useTracker();
   const now = useLiveNow();
   const reducedMotion = useReducedMotion();
   const estimate = useMemo(
@@ -350,6 +360,7 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const pwa = usePwa({
     canReload:
+      !memoryDirty &&
       !saving &&
       !profileDirty &&
       !proteinDirty &&
@@ -660,15 +671,21 @@ export default function App() {
                   : "A new version of Core is available."}
               </strong>
               <p>
-                {profileDirty || proteinDirty || backupDirty || logDate !== null
-                  ? "Save or close your unfinished edits before updating."
-                  : "Your saved journal will be kept when you update."}
+                {memoryDirty
+                  ? "Save your temporary tracker before updating."
+                  : profileDirty ||
+                      proteinDirty ||
+                      backupDirty ||
+                      logDate !== null
+                    ? "Save or close your unfinished edits before updating."
+                    : "Your saved journal will be kept when you update."}
               </p>
             </div>
             <button
               className="button primary small"
               disabled={
                 pwa.updating ||
+                memoryDirty ||
                 saving ||
                 profileDirty ||
                 proteinDirty ||
@@ -699,19 +716,84 @@ export default function App() {
               <strong>
                 {storageStatus === "recovery-needed"
                   ? "Your saved data needs attention."
-                  : "Your changes are temporary."}
+                  : externalSavedChange
+                    ? "Saved history changed in another tab."
+                    : "Your changes are temporary."}
               </strong>
               <p>
                 {storageStatus === "recovery-needed"
                   ? "Your existing browser data is preserved. Changes will stay in this tab until you recover storage."
-                  : "Browser storage is unavailable. Export your history before closing this tab."}
+                  : externalSavedChange
+                    ? "Your temporary tracker is kept here. Download a backup before loading saved history."
+                    : "Browser storage is unavailable. Export your history before closing this tab."}
               </p>
             </div>
-            {storageStatus === "recovery-needed" && (
-              <button className="button secondary" onClick={recoverStorage}>
-                Recover storage
+            <div className="storage-actions">
+              <button
+                className="button secondary small"
+                type="button"
+                onClick={() => {
+                  try {
+                    downloadTemporary();
+                    notify("Temporary-backup download started.");
+                  } catch (reason) {
+                    notify(
+                      reason instanceof Error
+                        ? reason.message
+                        : "Could not download this backup.",
+                    );
+                  }
+                }}
+              >
+                Download temporary backup <Icon name="download" size={16} />
               </button>
-            )}
+              {storageStatus === "recovery-needed" && (
+                <>
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => {
+                      try {
+                        downloadOriginal();
+                        notify("Original-data download started.");
+                      } catch (reason) {
+                        notify(
+                          reason instanceof Error
+                            ? reason.message
+                            : "Could not download original data.",
+                        );
+                      }
+                    }}
+                  >
+                    Download original data
+                  </button>
+                  <button
+                    className="text-button"
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      const result = await recoverStorage();
+                      if (result) notify(result);
+                    }}
+                  >
+                    Recover storage
+                  </button>
+                </>
+              )}
+              {externalSavedChange && storageStatus !== "recovery-needed" && (
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    const result = await loadSavedHistory();
+                    if (result) notify(result);
+                  }}
+                >
+                  Load saved history
+                </button>
+              )}
+            </div>
           </div>
         )}
         <div className="page-heading">
@@ -805,15 +887,16 @@ export default function App() {
                     className={`button ${complete ? "secondary" : "primary"} log-primary`}
                     disabled={saving}
                     onClick={() => {
-                      if (complete) openLog();
+                      if (complete)
+                        openEdit(estimate.todayKey, estimate.todayDoseG);
                       else
                         commitDose(estimate.remainingTodayG, estimate.todayKey);
                     }}
                   >
                     {complete
-                      ? "Add another dose"
+                      ? "Edit today’s total"
                       : `Log ${number(estimate.remainingTodayG)} g`}
-                    <Icon name={complete ? "plus" : "arrow"} />
+                    <Icon name={complete ? "edit" : "arrow"} />
                   </button>
                   <button
                     type="button"

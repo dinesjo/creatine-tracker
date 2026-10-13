@@ -317,3 +317,15 @@ export function clearTrackerState(
     return false;
   }
 }
+
+export function readRawTrackerData(
+  storage: StorageLike | undefined = defaultStorage(),
+): { ok: true; raw: string | null } | { ok: false } {
+  try {
+    return storage
+      ? { ok: true, raw: storage.getItem(TRACKER_STORAGE_KEY) }
+      : { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}

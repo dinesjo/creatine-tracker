@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 83 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 88 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -47,3 +47,5 @@ The journal now includes a Monday-first monthly calendar with recorded-only sums
 Storage mutations now await a shared exclusive Web Lock where available, read the latest saved snapshot inside the operation, and retain the previous snapshot for an import recovery download. Tests cover stale snapshots, conflicting totals, cleared/unreadable data, write failures and stalled locks. Browser confirmed asynchronous creatine/protein logs and undo, profile saves, protein visibility, a stale edit rejection after a second tab changed the total, and a clean production origin starting empty and retaining its first 5 g entry through reload. The lazy anatomy panel now reserves its measured space to prevent loading layout shifts.
 
 Typography now uses locally served Instrument Sans and Newsreader with bundled OFL license copies. Browser checks at 320 px found no horizontal overflow in Today, Journal, Guide or Settings. The latest production build retained its 5 g journal through updates; with its preview server stopped and confirmed unreachable, Browser reloaded successfully, used both loaded fonts, opened the lazy single-fiber view, and showed a recoverable manual-update check failure. Both dependency audit scopes remain at zero vulnerabilities.
+
+A completed creatine day now opens editing from its main action. Browser observed the real midnight transition to 14 October, then checked editing, undo and reload persistence. Recovery tests verify exact preservation of unreadable data, failed writes and blocked downloads; temporary entries are retained when another tab saves, with an explicit backup-before-load path. These failure modes were verified with controlled storage tests, not by forcing browser storage failures.

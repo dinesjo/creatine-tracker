@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TrackerState } from "../domain/creatine";
+import { toDateKey, type TrackerState } from "../domain/creatine";
 import {
-  clearTrackerState,
+  readRawTrackerData,
   loadTrackerStateResult,
   saveTrackerState,
   TRACKER_STORAGE_KEY,
 } from "../storage/trackerStore";
 import {
   applyTrackerChange,
+  reconcileStorageEvent,
+  recoverTrackerSession,
+  loadSavedSession,
   withTrackerLock,
   type StorageStatus,
   type TrackerSession,
 } from "../storage/trackerTransactions";
+import { createBackup, downloadText } from "../storage/backup";
 export type { StorageStatus } from "../storage/trackerTransactions";
 export function useTracker() {
   const [load] = useState(() => loadTrackerStateResult());
@@ -29,12 +33,24 @@ export function useTracker() {
     state: load.state,
     status: initialStatus,
     blocked: load.status !== "loaded" && load.status !== "initial",
+    knownSavedState: load.status === "loaded" ? load.state : undefined,
   });
   const initialized = useRef(false),
     pending = useRef(false);
   const [saving, setSaving] = useState(false);
+  const temporary = useRef(false);
+  const [memoryDirty, setMemoryDirty] = useState(false);
+  const [externalSavedChange, setExternalSavedChange] = useState(false);
   const publish = useCallback((session: TrackerSession) => {
-    current.current = session;
+    current.current =
+      session.status === "saved"
+        ? { ...session, knownSavedState: session.state }
+        : session;
+    setExternalSavedChange(Boolean(session.externalChanged));
+    if (session.status === "saved") {
+      temporary.current = false;
+      setMemoryDirty(false);
+    }
     setTracker(session.state);
     setStorageStatus(session.status);
   }, []);
@@ -49,6 +65,10 @@ export function useTracker() {
       try {
         return await withTrackerLock(() => {
           const next = applyTrackerChange(current.current, change);
+          if (next.status !== "saved" && next.state !== current.current.state) {
+            temporary.current = true;
+            setMemoryDirty(true);
+          }
           publish(next);
           return next.state;
         });
@@ -102,45 +122,99 @@ export function useTracker() {
     const sync = (event: StorageEvent) => {
       if (event.key !== TRACKER_STORAGE_KEY && event.key !== null) return;
       const result = loadTrackerStateResult();
-      if (result.status === "loaded")
-        publish({ state: result.state, status: "saved", blocked: false });
-      else
-        publish({
-          ...current.current,
-          blocked: true,
-          status:
-            result.status === "unavailable" || result.status === "initial"
-              ? "memory-only"
-              : "recovery-needed",
-        });
+      publish(
+        reconcileStorageEvent(current.current, result, temporary.current),
+      );
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, [publish]);
+  function backupName(prefix: string) {
+    return `${prefix}-${toDateKey(new Date(), current.current.state.profile.timezone)}.json`;
+  }
+  function downloadTemporary() {
+    downloadText(
+      createBackup(current.current.state),
+      backupName("core-temporary"),
+    );
+  }
+  function downloadOriginal() {
+    const original = readRawTrackerData();
+    if (!original.ok || original.raw === null)
+      throw new Error("Original saved data is not available to download.");
+    downloadText(original.raw, backupName("core-original-saved-data"));
+  }
   async function recoverStorage() {
+    if (pending.current)
+      return "A change is still being saved. Try again in a moment.";
     if (
       !window.confirm(
-        "Replace unreadable saved data with the tracker currently shown? Preserve the original browser data first if you need it.",
+        "Start a download of the original saved data, then replace browser storage with the tracker currently shown?",
       )
     )
-      return;
+      return "";
+    pending.current = true;
+    setSaving(true);
     try {
-      await withTrackerLock(() => {
-        if (!clearTrackerState()) {
-          publish({ ...current.current, status: "memory-only" });
-          return;
-        }
-        publish({
-          ...current.current,
-          blocked: false,
-          status: saveTrackerState(current.current.state)
-            ? "saved"
-            : "memory-only",
-        });
-      });
-    } catch {
-      publish({ ...current.current, status: "memory-only" });
+      await withTrackerLock(() =>
+        publish(
+          recoverTrackerSession(current.current, (raw) =>
+            downloadText(raw, backupName("core-original-saved-data")),
+          ),
+        ),
+      );
+      return "Browser storage recovered.";
+    } catch (reason) {
+      return reason instanceof Error
+        ? reason.message
+        : "Could not recover browser storage.";
+    } finally {
+      pending.current = false;
+      setSaving(false);
     }
   }
-  return { tracker, update, saving, storageStatus, recoverStorage };
+  async function loadSavedHistory() {
+    if (pending.current)
+      return "A change is still being saved. Try again in a moment.";
+    if (
+      !window.confirm(
+        "Start a backup download of this temporary tracker, then load the latest saved history?",
+      )
+    )
+      return "";
+    pending.current = true;
+    setSaving(true);
+    try {
+      await withTrackerLock(() =>
+        publish(
+          loadSavedSession(current.current, (state) =>
+            downloadText(
+              createBackup(state),
+              backupName("core-before-loading-saved"),
+            ),
+          ),
+        ),
+      );
+      return "Saved history loaded. Keep the temporary-tracker backup.";
+    } catch (reason) {
+      return reason instanceof Error
+        ? reason.message
+        : "Could not load saved history.";
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+  return {
+    tracker,
+    update,
+    saving,
+    storageStatus,
+    recoverStorage,
+    memoryDirty,
+    externalSavedChange,
+    downloadTemporary,
+    downloadOriginal,
+    loadSavedHistory,
+  };
 }
