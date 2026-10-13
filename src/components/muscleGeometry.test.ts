@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { bundleFibers, packedCenters, tissueGeometry } from "./muscleGeometry";
+import * as THREE from "three";
+import {
+  bundleFibers,
+  packedCenters,
+  tissueGeometry,
+  interstitialCenters,
+  singleFiberMyofibrils,
+  peripheralNuclei,
+  tubeCenter,
+  specimenCameraDistance,
+} from "./muscleGeometry";
 describe("procedural muscle geometry", () => {
   it("packs separate fibers without intersections along their shared curvature", () => {
     const fibers = bundleFibers();
@@ -44,6 +54,69 @@ describe("procedural muscle geometry", () => {
       const normal = geometry.getAttribute("normal");
       expect(normal.getY(0)).toBeGreaterThan(0);
       geometry.dispose();
+    }
+  });
+  it("keeps capillary paths in interstitial gaps outside the fiber walls", () => {
+    const fibers = bundleFibers();
+    const gaps = interstitialCenters(fibers, 0.295);
+    expect(gaps).toHaveLength(54);
+    expect(
+      new Set(gaps.map(({ y, z }) => `${y.toFixed(8)},${z.toFixed(8)}`)).size,
+    ).toBe(gaps.length);
+    gaps.forEach((gap) =>
+      fibers.forEach((fiber) => {
+        expect(Math.hypot(gap.y - fiber.y, gap.z - fiber.z)).toBeGreaterThan(
+          fiber.radius * 1.025 + 0.014,
+        );
+      }),
+    );
+  });
+  it("places nuclei beneath the membrane and outside the contractile myofibrils", () => {
+    const fibrils = singleFiberMyofibrils();
+    peripheralNuclei().forEach(([x, y, z]) => {
+      const center = tubeCenter({ start: x, end: x, radius: 0, y: 0, z: 0 }, 0);
+      const radialY = y - center.y,
+        radialZ = z - center.z;
+      const nuclearRadius = 0.047 * 1.3;
+      expect(Math.hypot(radialY, radialZ) + nuclearRadius).toBeLessThan(0.76);
+      fibrils.forEach((fibril) => {
+        expect(
+          Math.hypot(radialY - fibril.y, radialZ - fibril.z),
+        ).toBeGreaterThan(fibril.radius * 1.025 + nuclearRadius);
+      });
+    });
+  });
+  it("keeps the complete specimen in frame across narrow screens and rotation angles", () => {
+    for (const aspect of [0.8, 1.2, 2.6]) {
+      for (const xRotation of [-0.9, 0.22, 0.9]) {
+        for (const yRotation of [-Math.PI, -0.48, Math.PI / 2]) {
+          const rotation: [number, number, number] = [
+            xRotation,
+            yRotation,
+            -0.2,
+          ];
+          const distance = specimenCameraDistance(rotation, aspect);
+          const matrix = new THREE.Matrix4().makeRotationFromEuler(
+            new THREE.Euler(...rotation),
+          );
+          const tangent = Math.tan(THREE.MathUtils.degToRad(17));
+          for (const x of [-2.6, 2.6])
+            for (let i = 0; i < 32; i++) {
+              const angle = (i / 32) * Math.PI * 2;
+              const p = new THREE.Vector3(
+                x,
+                Math.cos(angle) * 1.1,
+                Math.sin(angle) * 1.1,
+              ).applyMatrix4(matrix);
+              expect(
+                Math.abs(p.x) / ((distance - p.z) * tangent * aspect),
+              ).toBeLessThan(1);
+              expect(Math.abs(p.y) / ((distance - p.z) * tangent)).toBeLessThan(
+                1,
+              );
+            }
+        }
+      }
     }
   });
 });

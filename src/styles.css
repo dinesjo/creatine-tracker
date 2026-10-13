@@ -2084,3 +2084,52 @@ h2 {
     font-size: 10px;
   }
 }
+/* Keep the anatomy explanation in flow so expanding it never clips the model. */
+.scene-slot {
+  height: auto;
+}
+.muscle-explorer {
+  height: auto;
+  grid-template-rows: auto 280px auto auto;
+}
+.anatomy-key {
+  margin: 10px 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.anatomy-key summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink);
+  list-style: none;
+}
+.anatomy-key summary::-webkit-details-marker {
+  display: none;
+}
+.anatomy-key summary::after {
+  content: "+";
+  font-size: 18px;
+}
+.anatomy-key[open] summary::after {
+  content: "−";
+}
+.anatomy-key p {
+  line-height: 1.8;
+  margin: 0 0 12px;
+}
+.anatomy-key .anatomy-disclaimer {
+  font-size: 11px;
+}
+@media (max-width: 700px) {
+  .muscle-explorer {
+    grid-template-rows: auto 210px auto auto;
+  }
+  .anatomy-key {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}

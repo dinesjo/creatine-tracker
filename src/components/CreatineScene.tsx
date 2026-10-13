@@ -12,6 +12,10 @@ import * as THREE from "three";
 import {
   bundleFibers,
   packedCenters,
+  interstitialCenters,
+  singleFiberMyofibrils,
+  peripheralNuclei,
+  specimenCameraDistance,
   tissueGeometry,
   tubeCenter,
   type TissueTube,
@@ -150,27 +154,25 @@ function EndSections({ fibers }: { fibers: TissueTube[] }) {
   );
 }
 
-function Vessels() {
+function Vessels({ fibers }: { fibers: TissueTube[] }) {
   const geometries = useMemo(
     () =>
-      [-0.42, 0.28].map((z, index) => {
-        const points = Array.from({ length: 22 }, (_, i) => {
-          const x = -2.3 + (i / 21) * 4.6;
-          return new THREE.Vector3(
-            x,
-            0.71 + Math.sin(x * 1.7 + index) * 0.06,
-            z + Math.sin(x * 1.1) * 0.035,
+      interstitialCenters(fibers, 0.295)
+        .filter((gap) => gap.y > 0.28 && Math.abs(gap.z) < 0.6)
+        .map((gap) => {
+          const path = { ...gap, radius: 0.014, start: -2.3, end: 2.3 };
+          const points = Array.from({ length: 22 }, (_, i) =>
+            tubeCenter(path, i / 21),
           );
-        });
-        return new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3(points),
-          54,
-          0.016,
-          6,
-          false,
-        );
-      }),
-    [],
+          return new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(points),
+            54,
+            0.014,
+            6,
+            false,
+          );
+        }),
+    [fibers],
   );
   useEffect(
     () => () => geometries.forEach((geometry) => geometry.dispose()),
@@ -235,7 +237,7 @@ function Bundle() {
       <Tissue tubes={groups[2]} color="#c57e69" />
       <EndSections fibers={fibers} />
       <Nuclei positions={nuclei} scale={0.48} />
-      <Vessels />
+      <Vessels fibers={fibers} />
     </>
   );
 }
@@ -256,92 +258,96 @@ function SingleFiber() {
     ],
     [],
   );
-  const myofibrils = useMemo<TissueTube[]>(
-    () =>
-      packedCenters(3, 0.205)
-        .filter((point) => Math.hypot(point.y, point.z) < 0.62)
-        .map((point, i) => ({
-          ...point,
-          radius: 0.09,
-          start: -2.48 + (i % 3) * 0.07,
-          end: 2.2 + (i % 5) * 0.058,
-        })),
-    [],
-  );
+  const myofibrils = useMemo(singleFiberMyofibrils, []);
   const groups = useMemo(
     () => [0, 1].map((group) => myofibrils.filter((_, i) => i % 2 === group)),
     [myofibrils],
   );
-  const nuclei = useMemo<[number, number, number][]>(
-    () => [
-      [-1.85, 0.61, 0.32],
-      [-0.45, 0.65, 0.29],
-      [1.3, 0.59, 0.33],
-      [-1.2, -0.65, 0.3],
-    ],
-    [],
-  );
+  const nuclei = useMemo(peripheralNuclei, []);
   return (
     <>
       <Tissue tubes={sheath} color="#d4947e" bands={27} sheath />
       <Tissue tubes={groups[0]} color="#b96759" bands={27} />
       <Tissue tubes={groups[1]} color="#cf8a73" bands={27} />
       <Nuclei positions={nuclei} scale={1.3} />
-      <Reticulum />
+      <Reticulum myofibrils={myofibrils} />
     </>
   );
 }
 
-function Reticulum() {
+function Reticulum({ myofibrils }: { myofibrils: TissueTube[] }) {
   const geometry = useMemo(() => {
     const points: number[] = [];
-    // Schematic reticular network between the longitudinal myofibrils.
-    for (let i = 0; i < 22; i++) {
-      const x = -2.35 + (i / 21) * 4.55;
-      for (let j = 0; j < 14; j++) {
-        const a = (j / 14) * Math.PI * 1.4 + 1.1,
-          b = ((j + 1) / 14) * Math.PI * 1.4 + 1.1;
-        const y = Math.sin(x * 0.7) * 0.055,
-          z = Math.cos(x * 0.6) * 0.035;
-        points.push(
-          x,
-          y + Math.cos(a) * 0.67,
-          z + Math.sin(a) * 0.67,
-          x,
-          y + Math.cos(b) * 0.67,
-          z + Math.sin(b) * 0.67,
-        );
+    // A schematic network surrounds each myofibril inside the cell.
+    const radial = 12,
+      axial = 14;
+    myofibrils.forEach((fibril) => {
+      const radius = fibril.radius * 1.08;
+      for (let i = 0; i < axial; i++) {
+        const center = tubeCenter(fibril, (i + 0.3) / axial);
+        for (let j = 0; j < radial; j++) {
+          const a = (j / radial) * Math.PI * 2,
+            b = ((j + 1) / radial) * Math.PI * 2;
+          points.push(
+            center.x,
+            center.y + Math.cos(a) * radius,
+            center.z + Math.sin(a) * radius,
+            center.x,
+            center.y + Math.cos(b) * radius,
+            center.z + Math.sin(b) * radius,
+          );
+        }
+        if (i === axial - 1) continue;
+        const next = tubeCenter(fibril, (i + 1.3) / axial);
+        for (let j = 0; j < 4; j++) {
+          const angle = (j / 4) * Math.PI * 2;
+          points.push(
+            center.x,
+            center.y + Math.cos(angle) * radius,
+            center.z + Math.sin(angle) * radius,
+            next.x,
+            next.y + Math.cos(angle) * radius,
+            next.z + Math.sin(angle) * radius,
+          );
+        }
       }
-    }
+    });
     const result = new THREE.BufferGeometry();
     result.setAttribute(
       "position",
       new THREE.Float32BufferAttribute(points, 3),
     );
     return result;
-  }, []);
+  }, [myofibrils]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <lineSegments geometry={geometry}>
-      <lineBasicMaterial color="#eac9a7" transparent opacity={0.5} />
+      <lineBasicMaterial color="#eac9a7" transparent opacity={0.38} />
     </lineSegments>
   );
 }
 
-function CameraFit() {
+function CameraFit({
+  rotation,
+  view,
+}: {
+  rotation: [number, number, number];
+  view: AnatomyView;
+}) {
   const { camera, size, invalidate } = useThree();
   useLayoutEffect(() => {
     const perspective = camera as THREE.PerspectiveCamera;
-    const distance =
-      6.3 /
-      (2 *
-        Math.tan(THREE.MathUtils.degToRad(perspective.fov / 2)) *
-        Math.max(size.width / size.height, 0.1));
-    camera.position.set(0, 0.12, Math.max(4.4, distance));
+    const distance = specimenCameraDistance(
+      rotation,
+      size.width / size.height,
+      perspective.fov,
+      view === "fiber" ? 0.85 : 1.15,
+    );
+    camera.position.set(0, 0, distance);
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
     invalidate();
-  }, [camera, size.width, size.height, invalidate]);
+  }, [camera, size.width, size.height, rotation, view, invalidate]);
   return null;
 }
 
@@ -349,10 +355,12 @@ function Specimen({
   view,
   reducedMotion,
   rotation,
+  onRotationChange,
 }: {
   view: AnatomyView;
   reducedMotion: boolean;
   rotation: [number, number, number];
+  onRotationChange: (rotation: [number, number, number]) => void;
 }) {
   const group = useRef<THREE.Group>(null);
   const target = useRef(new THREE.Euler(...rotation));
@@ -388,6 +396,7 @@ function Specimen({
       );
       x = event.clientX;
       y = event.clientY;
+      onRotationChange([target.current.x, target.current.y, target.current.z]);
       invalidate();
     }
     function end(event?: PointerEvent) {
@@ -397,6 +406,12 @@ function Specimen({
       if (pointer !== null && canvas.hasPointerCapture(pointer))
         canvas.releasePointerCapture(pointer);
       canvas.style.cursor = "grab";
+      if (pointer !== null)
+        onRotationChange([
+          target.current.x,
+          target.current.y,
+          target.current.z,
+        ]);
     }
     canvas.style.cursor = "grab";
     canvas.addEventListener("pointerdown", down);
@@ -415,7 +430,7 @@ function Specimen({
       canvas.removeEventListener("lostpointercapture", end);
       window.removeEventListener("blur", blur);
     };
-  }, [gl, invalidate]);
+  }, [gl, invalidate, onRotationChange]);
   useFrame((_, delta) => {
     if (!group.current) return;
     if (reducedMotion) group.current.rotation.copy(target.current);
@@ -552,12 +567,13 @@ export function CreatineScene({ reducedMotion }: Props) {
                 intensity={0.5}
                 color="#bfc7b0"
               />
-              <CameraFit />
+              <CameraFit rotation={rotation} view={view} />
               <ContextObserver onLoss={() => setAvailable(false)} />
               <Specimen
                 view={view}
                 reducedMotion={reducedMotion}
                 rotation={rotation}
+                onRotationChange={setRotation}
               />
             </Canvas>
           </Boundary>
@@ -601,6 +617,27 @@ export function CreatineScene({ reducedMotion }: Props) {
           </button>
         </div>
       </div>
+      <details className="anatomy-key">
+        <summary>What am I looking at?</summary>
+        {view === "bundle" ? (
+          <p>
+            A fascicle is a bundle of muscle cells, called fibers. The
+            peeled-back sheath is connective tissue; the fine vessels run
+            between the fibers. Small circles at the cut ends suggest the
+            myofibrils inside each cell.
+          </p>
+        ) : (
+          <p>
+            Inside one fiber, parallel myofibrils contain repeating contractile
+            units called sarcomeres. The fine mesh suggests the sarcoplasmic
+            reticulum around them. Purple nuclei sit near the cell membrane.
+          </p>
+        )}
+        <p className="anatomy-disclaimer">
+          Illustrative colors and proportions. This model does not show your
+          tissue or change with your supplement intake.
+        </p>
+      </details>
     </div>
   );
 }

@@ -119,3 +119,76 @@ export function bundleFibers(): TissueTube[] {
     phase: i * 1.3,
   }));
 }
+
+/** Centroids of neighboring triangular gaps, outside the packed cells. */
+export function interstitialCenters(
+  centers: { y: number; z: number }[],
+  spacing: number,
+) {
+  const gaps: { y: number; z: number }[] = [];
+  const adjacent = (a: (typeof centers)[number], b: (typeof centers)[number]) =>
+    Math.abs(Math.hypot(a.y - b.y, a.z - b.z) - spacing) < spacing * 0.001;
+  centers.forEach((a, i) => {
+    centers.slice(i + 1).forEach((b, j) => {
+      if (!adjacent(a, b)) return;
+      centers.slice(i + j + 2).forEach((c) => {
+        if (!adjacent(a, c) || !adjacent(b, c)) return;
+        gaps.push({ y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 });
+      });
+    });
+  });
+  return gaps;
+}
+
+export function singleFiberMyofibrils(): TissueTube[] {
+  return packedCenters(3, 0.205)
+    .filter((point) => Math.hypot(point.y, point.z) < 0.62)
+    .map((point, i) => ({
+      ...point,
+      radius: 0.09,
+      start: -2.48 + (i % 3) * 0.07,
+      end: 2.2 + (i % 5) * 0.058,
+    }));
+}
+
+export function peripheralNuclei(): [number, number, number][] {
+  return [-1.85, -0.45, 1.3, -1.2].map((x, i) => {
+    const angle = i === 3 ? Math.PI + 0.04 : i * 0.035;
+    const center = tubeCenter({ y: 0, z: 0, radius: 0, start: x, end: x }, 0);
+    return [
+      x,
+      center.y + Math.cos(angle) * 0.685,
+      center.z + Math.sin(angle) * 0.685,
+    ];
+  });
+}
+
+/** Fit a cylindrical specimen envelope, including perspective depth, at any rotation. */
+export function specimenCameraDistance(
+  rotation: [number, number, number],
+  aspect: number,
+  fov = 34,
+  radius = 1.15,
+) {
+  const transform = new THREE.Matrix4().makeRotationFromEuler(
+    new THREE.Euler(...rotation),
+  );
+  const tangent = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  let distance = 0;
+  for (const x of [-2.65, 2.65])
+    for (let i = 0; i < 64; i++) {
+      const angle = (i / 64) * Math.PI * 2;
+      const corner = new THREE.Vector3(
+        x,
+        Math.cos(angle) * radius,
+        Math.sin(angle) * radius,
+      ).applyMatrix4(transform);
+      distance = Math.max(
+        distance,
+        corner.z +
+          (Math.abs(corner.x) * 1.12) / (tangent * Math.max(aspect, 0.1)),
+        corner.z + (Math.abs(corner.y) * 1.12) / tangent,
+      );
+    }
+  return Math.max(4.4, distance);
+}

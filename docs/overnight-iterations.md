@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 64 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 67 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -35,3 +35,5 @@ No real iOS or Android device test has been performed yet. Responsive Browser te
 The host is running Node 22.23.1, matching the supported build/CI engine. The Docker daemon is unavailable, so a container smoke test has not been run.
 
 Optional protein tracking now records known gram amounts in a separate journal, with editable daily totals, undo, a manually chosen goal and version-two backups. Browser checks confirmed that protein survives reload, does not move the creatine estimate, and is retained when a creatine log is undone. New profiles use unspecified sex context rather than assuming male.
+
+Anatomy refinement moves capillaries into packing gaps, keeps nuclei beneath the single-fiber membrane, wraps the reticular mesh around myofibrils, and fits the specimen throughout rotation. Browser checks covered drag followed by button rotation, both cutaway views and expanding the anatomical explanation without clipping. Geometry tests check clearance and rotated camera bounds.
