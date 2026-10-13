@@ -312,7 +312,6 @@ function Guide({ tracker }: { tracker: TrackerState }) {
   );
 }
 export default function App() {
-  const pwa = usePwa();
   const { tracker, update, saving, storageStatus, recoverStorage } =
     useTracker();
   const now = useLiveNow();
@@ -349,6 +348,14 @@ export default function App() {
   }>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const pwa = usePwa({
+    canReload:
+      !saving &&
+      !profileDirty &&
+      !proteinDirty &&
+      !backupDirty &&
+      logDate === null,
+  });
   useEffect(
     () => () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -649,7 +656,7 @@ export default function App() {
             <div>
               <strong>
                 {pwa.reloadRequired
-                  ? "Core was updated in another tab."
+                  ? "A new version is ready to reload."
                   : "A new version of Core is available."}
               </strong>
               <p>
@@ -661,6 +668,7 @@ export default function App() {
             <button
               className="button primary small"
               disabled={
+                pwa.updating ||
                 saving ||
                 profileDirty ||
                 proteinDirty ||
@@ -669,9 +677,18 @@ export default function App() {
               }
               onClick={() => void pwa.update()}
             >
-              Update app
+              {pwa.updating ? "Updating…" : "Update app"}
             </button>
-            <button className="text-button" onClick={pwa.postpone}>
+            {pwa.updateError && (
+              <p className="form-error" role="alert">
+                {pwa.updateError}
+              </p>
+            )}
+            <button
+              className="text-button"
+              disabled={pwa.updating}
+              onClick={pwa.postpone}
+            >
               Later
             </button>
           </div>

@@ -199,3 +199,9 @@ The workflow authenticates with its repository-scoped `GITHUB_TOKEN` and require
 React 19, TypeScript, Three.js, React Three Fiber, Vite, and Vitest.
 
 No license has been selected yet.
+
+## Typography and app updates
+
+Instrument Sans and Newsreader are served locally from pinned Fontsource packages. Latin variable-font files and their OFL licenses are included in the offline cache; the app makes no third-party font requests. License copies are in `public/font-licenses/`.
+
+Installed apps check for new versions when returning to the foreground, at most once per 30 minutes, and when connectivity returns. Settings also provides an explicit update check. Reload stays under user control, is blocked by unfinished edits or pending writes, and checks the draft state again when the new worker activates. Failed or stalled updates leave the current app usable.

@@ -46,7 +46,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,png,svg}"],
+        globPatterns: ["**/*.{js,css,html,png,svg,woff2,txt}"],
         navigateFallbackDenylist: [/^\/healthz$/, /^\/assets\//, /^\/api\//],
         cleanupOutdatedCaches: true,
       },

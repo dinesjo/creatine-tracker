@@ -43,6 +43,32 @@ export function InstallCard({
               Screen” action.
             </p>
           ))}
+
+        {pwa.canCheck && (
+          <>
+            <button
+              type="button"
+              className="text-button check-update"
+              disabled={pwa.checkStatus === "checking" || pwa.offline}
+              onClick={() => void pwa.check()}
+            >
+              {pwa.checkStatus === "checking"
+                ? "Checking…"
+                : "Check for updates"}
+              <Icon name="rotate" size={15} />
+            </button>
+            {pwa.checkStatus === "checked" && (
+              <p className="install-help" role="status">
+                Checked just now. New versions appear above when ready.
+              </p>
+            )}
+            {pwa.checkStatus === "failed" && (
+              <p className="install-help" role="status">
+                Couldn’t check for updates. Try again when connected.
+              </p>
+            )}
+          </>
+        )}
       </div>
     </section>
   );
