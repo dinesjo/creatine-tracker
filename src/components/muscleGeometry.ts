@@ -6,7 +6,6 @@ export type TissueTube = {
   radius: number;
   start: number;
   end: number;
-  phase?: number;
   angleStart?: number;
   angleLength?: number;
   caps?: boolean;
@@ -116,7 +115,6 @@ export function bundleFibers(): TissueTube[] {
     radius: 0.136 + (i % 3) * 0.002,
     start: -2.36 + (i % 4) * 0.025,
     end: 2.28 + (i % 5) * 0.022,
-    phase: i * 1.3,
   }));
 }
 

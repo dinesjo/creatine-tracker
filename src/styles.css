@@ -2368,3 +2368,6 @@ h2 {
     justify-content: start;
   }
 }
+.rotate-back svg {
+  transform: rotate(180deg);
+}

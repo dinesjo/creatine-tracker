@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Component,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -26,6 +27,17 @@ export type AnatomyView = "bundle" | "fiber";
 type Props = {
   reducedMotion: boolean;
 };
+const canvasCamera = {
+  position: [0, 0, 8] as [number, number, number],
+  fov: 34,
+  near: 0.1,
+  far: 30,
+};
+const canvasRenderer: THREE.WebGLRendererParameters = {
+  alpha: true,
+  antialias: true,
+  powerPreference: "low-power",
+};
 
 function TissueMaterial({
   color,
@@ -46,17 +58,20 @@ function TissueMaterial({
       side: THREE.DoubleSide,
     });
     result.onBeforeCompile = (shader) => {
-      shader.vertexShader = "varying vec2 vTissueUV;\n" + shader.vertexShader;
+      shader.vertexShader =
+        "varying vec2 vTissueUV;\nvarying float vTissueX;\n" +
+        shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nvTissueUV = uv;",
+        "#include <uv_vertex>\nvTissueUV = uv;\nvTissueX = position.x;",
       );
       shader.fragmentShader =
-        "varying vec2 vTissueUV;\n" + shader.fragmentShader;
+        "varying vec2 vTissueUV;\nvarying float vTissueX;\n" +
+        shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        float phase = vTissueUV.x * ${bands.toFixed(1)};
+        float phase = (vTissueX + 2.55) * ${(bands / 5.1).toFixed(5)};
         float edge = max(fwidth(phase), 0.015);
         float stripe = smoothstep(0.05 - edge, 0.05 + edge, abs(fract(phase) - 0.5));
         float aBand = smoothstep(0.12, 0.2, abs(fract(phase) - 0.5));
@@ -327,30 +342,6 @@ function Reticulum({ myofibrils }: { myofibrils: TissueTube[] }) {
   );
 }
 
-function CameraFit({
-  rotation,
-  view,
-}: {
-  rotation: [number, number, number];
-  view: AnatomyView;
-}) {
-  const { camera, size, invalidate } = useThree();
-  useLayoutEffect(() => {
-    const perspective = camera as THREE.PerspectiveCamera;
-    const distance = specimenCameraDistance(
-      rotation,
-      size.width / size.height,
-      perspective.fov,
-      view === "fiber" ? 0.85 : 1.15,
-    );
-    camera.position.set(0, 0, distance);
-    camera.lookAt(0, 0, 0);
-    camera.updateProjectionMatrix();
-    invalidate();
-  }, [camera, size.width, size.height, rotation, view, invalidate]);
-  return null;
-}
-
 function Specimen({
   view,
   reducedMotion,
@@ -363,6 +354,7 @@ function Specimen({
   onRotationChange: (rotation: [number, number, number]) => void;
 }) {
   const group = useRef<THREE.Group>(null);
+  const initialRotation = useRef(rotation);
   const target = useRef(new THREE.Euler(...rotation));
   const { gl, invalidate } = useThree();
   useEffect(() => {
@@ -431,7 +423,7 @@ function Specimen({
       window.removeEventListener("blur", blur);
     };
   }, [gl, invalidate, onRotationChange]);
-  useFrame((_, delta) => {
+  useFrame(({ camera, size }, delta) => {
     if (!group.current) return;
     if (reducedMotion) group.current.rotation.copy(target.current);
     else {
@@ -452,9 +444,18 @@ function Specimen({
       )
         invalidate();
     }
+    const current = group.current.rotation;
+    const distance = specimenCameraDistance(
+      [current.x, current.y, current.z],
+      size.width / size.height,
+      (camera as THREE.PerspectiveCamera).fov,
+      view === "fiber" ? 0.85 : 1.15,
+    );
+    camera.position.set(0, 0, distance);
+    camera.lookAt(0, 0, 0);
   });
   return (
-    <group ref={group} rotation={rotation}>
+    <group ref={group} rotation={initialRotation.current}>
       {view === "bundle" ? <Bundle /> : <SingleFiber />}
     </group>
   );
@@ -506,6 +507,7 @@ export function CreatineScene({ reducedMotion }: Props) {
   // Canvas creation is already protected by Boundary. A capability probe would
   // allocate extra contexts, which is costly on memory-constrained mobile GPUs.
   const [available, setAvailable] = useState(true);
+  const handleFailure = useCallback(() => setAvailable(false), []);
   const [rotation, setRotation] = useState<[number, number, number]>([
     0.22, -0.48, -0.2,
   ]);
@@ -538,17 +540,13 @@ export function CreatineScene({ reducedMotion }: Props) {
         }
       >
         {available ? (
-          <Boundary fallback={fallback} onFailure={() => setAvailable(false)}>
+          <Boundary fallback={fallback} onFailure={handleFailure}>
             <Canvas
               aria-hidden="true"
               dpr={[1, 1.5]}
               frameloop="demand"
-              camera={{ position: [0, 0, 8], fov: 34, near: 0.1, far: 30 }}
-              gl={{
-                alpha: true,
-                antialias: true,
-                powerPreference: "low-power",
-              }}
+              camera={canvasCamera}
+              gl={canvasRenderer}
               style={{ touchAction: "pan-y" }}
             >
               <ambientLight intensity={0.8} color="#fff1df" />
@@ -567,8 +565,7 @@ export function CreatineScene({ reducedMotion }: Props) {
                 intensity={0.5}
                 color="#bfc7b0"
               />
-              <CameraFit rotation={rotation} view={view} />
-              <ContextObserver onLoss={() => setAvailable(false)} />
+              <ContextObserver onLoss={handleFailure} />
               <Specimen
                 view={view}
                 reducedMotion={reducedMotion}
@@ -590,12 +587,12 @@ export function CreatineScene({ reducedMotion }: Props) {
         <div>
           <button
             type="button"
-            className="icon-button"
+            className="icon-button rotate-back"
             onClick={() => setRotation(([x, y, z]) => [x, y - 0.3, z])}
             aria-label="Rotate model left"
             disabled={!available}
           >
-            <span aria-hidden="true">↶</span>
+            <Icon name="arrow" size={15} />
           </button>
           <button
             type="button"
@@ -613,7 +610,7 @@ export function CreatineScene({ reducedMotion }: Props) {
             aria-label="Rotate model right"
             disabled={!available}
           >
-            <span aria-hidden="true">↷</span>
+            <Icon name="arrow" size={15} />
           </button>
         </div>
       </div>
