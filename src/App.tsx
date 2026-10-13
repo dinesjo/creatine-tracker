@@ -30,6 +30,7 @@ import { InstallCard } from "./components/InstallCard";
 import { SceneBoundary } from "./components/SceneBoundary";
 import { logProteinG } from "./domain/protein";
 import { ProteinCard } from "./components/ProteinCard";
+import { JournalCalendar } from "./components/JournalCalendar";
 import { formatQuantity } from "./domain/format";
 import { ProteinSettings } from "./components/ProteinSettings";
 type LogKind = "creatine" | "protein";
@@ -888,103 +889,115 @@ export default function App() {
                 ))}
               </div>
             )}
-            <Week
-              tracker={tracker}
-              todayKey={estimate.todayKey}
-              kind={journalKind}
-              onSelect={(date) => openLog(date, journalKind)}
-            />
-            <section className="paper journal">
-              <div className="section-heading">
-                <h2>
-                  {journalKind === "protein"
-                    ? "Protein entries"
-                    : "All entries"}
-                </h2>
-                <button
-                  className="button secondary small"
-                  onClick={() => openLog(estimate.todayKey, journalKind)}
-                >
-                  <Icon name="plus" size={16} />
-                  Add entry
-                </button>
-              </div>
-              {entries.length === 0 ? (
-                <div className="empty-state">
-                  <Icon name="history" size={32} />
-                  <h3>
+            <div className="journal-layout">
+              <JournalCalendar
+                entries={entries}
+                todayKey={estimate.todayKey}
+                kind={journalKind}
+                onSelect={(date, grams) =>
+                  grams === undefined
+                    ? openLog(date, journalKind)
+                    : openEdit(date, grams, journalKind)
+                }
+              />
+              <section className="paper journal">
+                <div className="section-heading">
+                  <h2>
                     {journalKind === "protein"
-                      ? "Your protein log starts here."
-                      : "Your routine starts here."}
-                  </h3>
-                  <p>
-                    {journalKind === "protein"
-                      ? "Record a known protein amount to begin."
-                      : "Log your first dose to begin your journal."}
-                  </p>
+                      ? "Protein entries"
+                      : "All entries"}
+                  </h2>
                   <button
-                    className="text-button"
+                    className="button secondary small"
                     onClick={() => openLog(estimate.todayKey, journalKind)}
                   >
-                    Add your first entry
-                    <Icon name="arrow" size={16} />
+                    <Icon name="plus" size={16} />
+                    Add entry
                   </button>
                 </div>
-              ) : (
-                <ul className="journal-list">
-                  {entries.slice(0, visibleEntries).map((dose) => (
-                    <li key={dose.dateKey}>
-                      <div className="journal-date">
-                        <span>
-                          {dayLabel(dose.dateKey, { day: "numeric" })}
+                {entries.some((entry) => entry.dateKey > estimate.todayKey) && (
+                  <p className="journal-future-note">
+                    Future dated records are kept here and excluded from current
+                    estimates.
+                  </p>
+                )}
+                {entries.length === 0 ? (
+                  <div className="empty-state">
+                    <Icon name="history" size={32} />
+                    <h3>
+                      {journalKind === "protein"
+                        ? "Your protein log starts here."
+                        : "Your routine starts here."}
+                    </h3>
+                    <p>
+                      {journalKind === "protein"
+                        ? "Record a known protein amount to begin."
+                        : "Log your first dose to begin your journal."}
+                    </p>
+                    <button
+                      className="text-button"
+                      onClick={() => openLog(estimate.todayKey, journalKind)}
+                    >
+                      Add your first entry
+                      <Icon name="arrow" size={16} />
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="journal-list">
+                    {entries.slice(0, visibleEntries).map((dose) => (
+                      <li key={dose.dateKey}>
+                        <div className="journal-date">
+                          <span>
+                            {dayLabel(dose.dateKey, { day: "numeric" })}
+                          </span>
+                          <small>
+                            {dayLabel(dose.dateKey, { month: "short" })}
+                          </small>
+                        </div>
+                        <div>
+                          <strong>
+                            {dose.dateKey === estimate.todayKey
+                              ? "Today"
+                              : dayLabel(dose.dateKey, { weekday: "long" })}
+                          </strong>
+                          <span>{formatDateKey(dose.dateKey, "en-GB")}</span>
+                        </div>
+                        <span className="journal-amount">
+                          {number(dose.grams)}
+                          <small> g</small>
                         </span>
-                        <small>
-                          {dayLabel(dose.dateKey, { month: "short" })}
-                        </small>
-                      </div>
-                      <div>
-                        <strong>
-                          {dose.dateKey === estimate.todayKey
-                            ? "Today"
-                            : dayLabel(dose.dateKey, { weekday: "long" })}
-                        </strong>
-                        <span>{formatDateKey(dose.dateKey, "en-GB")}</span>
-                      </div>
-                      <span className="journal-amount">
-                        {number(dose.grams)}
-                        <small> g</small>
-                      </span>
-                      <button
-                        className="icon-button"
-                        type="button"
-                        onClick={() =>
-                          openEdit(dose.dateKey, dose.grams, journalKind)
-                        }
-                        aria-label={`Edit total on ${formatDateKey(dose.dateKey, "en-GB")}`}
-                      >
-                        <Icon name="settings" size={16} />
-                      </button>
-                      <button
-                        className="icon-button remove-button"
-                        onClick={() => remove(dose.dateKey, journalKind)}
-                        aria-label={`Remove ${number(dose.grams)} g on ${formatDateKey(dose.dateKey, "en-GB")}`}
-                      >
-                        <Icon name="close" size={16} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {entries.length > visibleEntries && (
-                <button
-                  className="button secondary show-more"
-                  onClick={() => setVisibleEntries((count) => count + 30)}
-                >
-                  Show more entries ({entries.length - visibleEntries}{" "}
-                  remaining)
-                </button>
-              )}
-            </section>
+                        <button
+                          className="icon-button"
+                          type="button"
+                          onClick={() =>
+                            openEdit(dose.dateKey, dose.grams, journalKind)
+                          }
+                          aria-label={`Edit total on ${formatDateKey(dose.dateKey, "en-GB")}`}
+                        >
+                          <Icon name="edit" size={16} />
+                        </button>
+                        <button
+                          className="icon-button remove-button"
+                          onClick={() => remove(dose.dateKey, journalKind)}
+                          aria-label={`Remove ${number(dose.grams)} g on ${formatDateKey(dose.dateKey, "en-GB")}`}
+                        >
+                          <Icon name="close" size={16} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {entries.length > visibleEntries && (
+                  <button
+                    className="button secondary show-more"
+                    onClick={() => setVisibleEntries((count) => count + 30)}
+                  >
+                    Show more entries ({entries.length - visibleEntries}{" "}
+                    remaining)
+                  </button>
+                )}
+              </section>
+            </div>
           </>
         )}
         {view === "guide" && <Guide tracker={tracker} />}

@@ -2,12 +2,13 @@
 
 Creatine Core is a local-first React and Three.js tracker for logging creatine in grams and exploring an evidence-bounded estimate of muscle-creatine saturation over time.
 
-The 3D fascicle is a visual model, not a scan or measurement. It represents a population-reference concentration range and the progress implied by logged supplementation protocols. It cannot determine how much creatine a particular person has retained in muscle.
+The interactive fascicle shows schematic muscle anatomy independently of intake. A separate educational estimate uses logged supplementation protocols and population references; it cannot determine a person’s actual muscle stores.
 
 ## What the app does
 
 - Logs gram-only doses against local calendar dates, including backdated entries.
-- Provides a mobile daily routine, journal, evidence guide, and preferences.
+- Provides a mobile daily routine, monthly journal, evidence guide, and preferences.
+- Supports calendar backdating, editing, and keyboard navigation without treating unrecorded dates as measured intake.
 - Shows an interactive muscle bundle and single-fiber cutaway with procedural striations, connective tissue, myofibrils, and peripheral nuclei.
 - Supports quick logging, custom amounts, backdating, and reversible log changes.
 - Previews the modeled effect before saving a dose.
@@ -86,7 +87,7 @@ Diet, training, starting stores, muscle-fiber composition, timing within a day, 
 
 ## Evidence and uncertainty
 
-The protocol anchors are supported; the smooth daily animation between those anchors is not a validated pharmacokinetic model.
+The protocol anchors are supported; the daily interpolation between those anchors is not a validated pharmacokinetic model.
 
 - The [NIH Office of Dietary Supplements](https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/) describes a typical adult protocol of `20 g/day` for 5–7 days followed by `3–5 g/day`, or about `3–6 g/day` for 3–4 weeks without loading.
 - The [Australian Institute of Sport](https://www.ausport.gov.au/ais/nutrition/supplements/group_a/performance-supplements2/creatine/how-and-when-do-i-use-it) similarly describes `0.3 g/kg/day` loading and `3–5 g/day` maintenance, with routine-only saturation taking about four weeks.

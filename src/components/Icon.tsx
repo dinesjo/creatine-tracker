@@ -10,7 +10,8 @@ type IconName =
   | "close"
   | "undo"
   | "download"
-  | "rotate";
+  | "rotate"
+  | "edit";
 const paths: Record<IconName, string> = {
   today:
     "M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
@@ -25,6 +26,7 @@ const paths: Record<IconName, string> = {
   undo: "M9 4 4 9l5 5M4 9h9a6 6 0 0 1 0 12",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
   rotate: "M20 8a8 8 0 1 0 0 8M20 3v5h-5",
+  edit: "m14 5 5 5M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z",
 };
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
