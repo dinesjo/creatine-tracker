@@ -30,14 +30,12 @@ class MemoryStorage implements StorageLike {
 }
 
 describe("tracker persistence", () => {
-  it("reports a local-yesterday seed as initial state when storage is empty", () => {
+  it("starts with an empty journal when storage is empty", () => {
     const storage = new MemoryStorage();
     const result = loadTrackerStateResult(storage, NOW, TIME_ZONE);
 
     expect(result.status).toBe("initial");
-    expect(result.state.doses).toEqual([
-      { dateKey: "2026-07-14", grams: 25 },
-    ]);
+    expect(result.state.doses).toEqual([]);
     expect(storage.getItem(TRACKER_STORAGE_KEY)).toBeNull();
   });
 
@@ -47,7 +45,9 @@ describe("tracker persistence", () => {
     const state = logDoseG(initial, 5, "2026-07-15");
 
     expect(saveTrackerState(state, storage)).toBe(true);
-    expect(JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) ?? "null")).toMatchObject({
+    expect(
+      JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) ?? "null"),
+    ).toMatchObject({
       version: TRACKER_STORAGE_VERSION,
     });
     expect(loadTrackerStateResult(storage, NOW, TIME_ZONE)).toEqual({

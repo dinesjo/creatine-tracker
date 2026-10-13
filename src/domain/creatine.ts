@@ -132,7 +132,9 @@ export function toDateKey(date: Date, timeZone: string): string {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
 
   return `${values.year}-${values.month}-${values.day}`;
 }
@@ -140,14 +142,18 @@ export function toDateKey(date: Date, timeZone: string): string {
 export function shiftDateKey(dateKey: string, days: number): string {
   const parsed = parseDateKey(dateKey);
   if (!parsed) throw new RangeError(`Invalid date key: ${String(dateKey)}`);
-  if (!Number.isSafeInteger(days)) throw new TypeError("days must be an integer");
+  if (!Number.isSafeInteger(days))
+    throw new TypeError("days must be an integer");
 
   parsed.setUTCDate(parsed.getUTCDate() + days);
-  return [
+  const result = [
     String(parsed.getUTCFullYear()).padStart(4, "0"),
     String(parsed.getUTCMonth() + 1).padStart(2, "0"),
     String(parsed.getUTCDate()).padStart(2, "0"),
   ].join("-");
+  if (!isDateKey(result))
+    throw new RangeError("Date is outside the supported calendar range");
+  return result;
 }
 
 export function reconcileDoseDateAfterRollover(
@@ -210,11 +216,12 @@ export function createInitialState(
   timezone = getSystemTimeZone(),
 ): TrackerState {
   const profile = createDefaultProfile(timezone);
-  const todayKey = toDateKey(now, profile.timezone);
+  // Validate the supplied clock without inventing any dose history.
+  toDateKey(now, profile.timezone);
 
   return {
     profile,
-    doses: [{ dateKey: shiftDateKey(todayKey, -1), grams: 25 }],
+    doses: [],
   };
 }
 
@@ -231,7 +238,9 @@ export function isValidProfile(value: unknown): value is Profile {
     profile.weightKg >= 20 &&
     profile.weightKg <= 400 &&
     (profile.age === undefined ||
-      (Number.isSafeInteger(profile.age) && profile.age >= 1 && profile.age <= 125)) &&
+      (Number.isSafeInteger(profile.age) &&
+        profile.age >= 1 &&
+        profile.age <= 125)) &&
     (profile.skeletalMuscleMassKg === undefined ||
       (isFiniteNumber(profile.skeletalMuscleMassKg) &&
         profile.skeletalMuscleMassKg >= 5 &&
@@ -298,24 +307,37 @@ export function addDose(state: TrackerState, input: DoseInput): TrackerState {
     input.amount <= 0 ||
     input.amount > MAX_SINGLE_DOSE_G
   ) {
-    throw new RangeError(`Dose must be between 0 and ${MAX_SINGLE_DOSE_G} grams`);
+    throw new RangeError(
+      `Dose must be between 0 and ${MAX_SINGLE_DOSE_G} grams`,
+    );
   }
 
   const existing = state.doses.find((dose) => dose.dateKey === input.dateKey);
+  if (!existing && state.doses.length >= 5_000) {
+    throw new RangeError(
+      "The journal has reached its 5,000-day limit. Export a backup before removing older entries.",
+    );
+  }
   const combinedGrams = (existing?.grams ?? 0) + input.amount;
   if (combinedGrams > MAX_SINGLE_DOSE_G) {
-    throw new RangeError(`Daily logged dose cannot exceed ${MAX_SINGLE_DOSE_G} grams`);
+    throw new RangeError(
+      `Daily logged dose cannot exceed ${MAX_SINGLE_DOSE_G} grams`,
+    );
   }
 
   const doses = existing
     ? state.doses.map((dose) =>
-        dose.dateKey === input.dateKey ? { ...dose, grams: combinedGrams } : dose,
+        dose.dateKey === input.dateKey
+          ? { ...dose, grams: combinedGrams }
+          : dose,
       )
     : [...state.doses, { dateKey: input.dateKey, grams: input.amount }];
 
   return {
     profile: { ...state.profile },
-    doses: doses.sort((left, right) => left.dateKey.localeCompare(right.dateKey)),
+    doses: doses.sort((left, right) =>
+      left.dateKey.localeCompare(right.dateKey),
+    ),
   };
 }
 
@@ -329,7 +351,8 @@ export function logDoseG(
 
 export function getDoseForDate(state: TrackerState, dateKey: string): number {
   assertTrackerState(state);
-  if (!isDateKey(dateKey)) throw new RangeError(`Invalid date key: ${String(dateKey)}`);
+  if (!isDateKey(dateKey))
+    throw new RangeError(`Invalid date key: ${String(dateKey)}`);
 
   return state.doses.reduce(
     (total, dose) => total + (dose.dateKey === dateKey ? dose.grams : 0),
@@ -355,7 +378,8 @@ function fillGainForDose(doseG: number, profile: Profile): number {
 
   const loadingDoseG = loadingReferenceGPerDay(profile);
   const loadingGain = 1 / CREATINE_MODEL.loadingFillDays;
-  if (loadingDoseG <= CREATINE_MODEL.routineReferenceGPerDay) return loadingGain;
+  if (loadingDoseG <= CREATINE_MODEL.routineReferenceGPerDay)
+    return loadingGain;
 
   const interpolation = clamp01(
     (doseG - CREATINE_MODEL.routineReferenceGPerDay) /
@@ -374,9 +398,7 @@ function applyDailyDose(fill: number, doseG: number, profile: Profile): number {
   const missedMaintenanceFraction =
     (CREATINE_MODEL.maintenanceReferenceGPerDay - doseG) /
     CREATINE_MODEL.maintenanceReferenceGPerDay;
-  return clamp01(
-    fill - missedMaintenanceFraction / CREATINE_MODEL.washoutDays,
-  );
+  return clamp01(fill - missedMaintenanceFraction / CREATINE_MODEL.washoutDays);
 }
 
 function dailyTotals(state: TrackerState): Map<string, number> {
@@ -387,7 +409,10 @@ function dailyTotals(state: TrackerState): Map<string, number> {
   return totals;
 }
 
-function calculateFillFraction(state: TrackerState, currentDateKey: string): number {
+function calculateFillFraction(
+  state: TrackerState,
+  currentDateKey: string,
+): number {
   const totals = dailyTotals(state);
   const completedDates = [...totals.keys()]
     .filter((dateKey) => dateKey < currentDateKey)
@@ -409,7 +434,10 @@ function calculateFillFraction(state: TrackerState, currentDateKey: string): num
   if (previousDate) {
     // The current calendar day is still available for a maintenance dose, so
     // only blank days that have fully ended contribute to washout.
-    const missedDays = Math.max(0, daysBetween(previousDate, currentDateKey) - 1);
+    const missedDays = Math.max(
+      0,
+      daysBetween(previousDate, currentDateKey) - 1,
+    );
     fill = clamp01(fill - missedDays / CREATINE_MODEL.washoutDays);
   }
 
@@ -444,20 +472,23 @@ export function deriveCreatineEstimate(
     (CREATINE_MODEL.upperConcentrationMmolPerKgDry -
       CREATINE_MODEL.baselineConcentrationMmolPerKgDry) *
       fillFraction;
-  const referenceMusclePoolBaselineG = state.profile.skeletalMuscleMassKg === undefined
-    ? undefined
-    : state.profile.skeletalMuscleMassKg *
-      CREATINE_MODEL.baselineCreatineGPerKgWetSkeletalMuscle;
-  const referenceMusclePoolCurrentG = referenceMusclePoolBaselineG === undefined
-    ? undefined
-    : referenceMusclePoolBaselineG *
-      (referenceConcentrationMmolPerKgDry /
-        CREATINE_MODEL.baselineConcentrationMmolPerKgDry);
-  const referenceMusclePoolUpperG = referenceMusclePoolBaselineG === undefined
-    ? undefined
-    : referenceMusclePoolBaselineG *
-      (CREATINE_MODEL.upperConcentrationMmolPerKgDry /
-        CREATINE_MODEL.baselineConcentrationMmolPerKgDry);
+  const referenceMusclePoolBaselineG =
+    state.profile.skeletalMuscleMassKg === undefined
+      ? undefined
+      : state.profile.skeletalMuscleMassKg *
+        CREATINE_MODEL.baselineCreatineGPerKgWetSkeletalMuscle;
+  const referenceMusclePoolCurrentG =
+    referenceMusclePoolBaselineG === undefined
+      ? undefined
+      : referenceMusclePoolBaselineG *
+        (referenceConcentrationMmolPerKgDry /
+          CREATINE_MODEL.baselineConcentrationMmolPerKgDry);
+  const referenceMusclePoolUpperG =
+    referenceMusclePoolBaselineG === undefined
+      ? undefined
+      : referenceMusclePoolBaselineG *
+        (CREATINE_MODEL.upperConcentrationMmolPerKgDry /
+          CREATINE_MODEL.baselineConcentrationMmolPerKgDry);
 
   let plannedDays = 0;
   let plannedGrams = 0;
@@ -503,8 +534,7 @@ export function deriveCreatineEstimate(
         : referenceMusclePoolUpperG - referenceMusclePoolCurrentG,
     loadingReferenceGPerDay: loadingDailyG,
     loadingReferenceTotalG: loadingTotalG,
-    loadingReferencePlannedIntakeRemainingG:
-      loadingTotalG * (1 - fillFraction),
+    loadingReferencePlannedIntakeRemainingG: loadingTotalG * (1 - fillFraction),
     routineDoseG: state.profile.dailyTargetG,
     routineDaysRemaining: plannedDays,
     routinePlannedIntakeRemainingG: plannedGrams,

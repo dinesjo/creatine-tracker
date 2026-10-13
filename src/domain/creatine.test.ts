@@ -15,12 +15,17 @@ import {
 const TIME_ZONE = "Europe/Stockholm";
 const NOW = new Date("2026-07-15T10:00:00.000Z");
 
+// Explicit historical fixture; production state begins without invented doses.
+function seededState() {
+  return logDoseG(createInitialState(NOW, TIME_ZONE), 25, "2026-07-14");
+}
+
 function atDate(dateKey: string): Date {
   return new Date(`${dateKey}T10:00:00.000Z`);
 }
 
 function routineStateEndingOn(endDateKey: string, days = 28) {
-  const initial = createInitialState(NOW, TIME_ZONE);
+  const initial = seededState();
 
   return {
     ...initial,
@@ -76,7 +81,47 @@ describe("date-only helpers", () => {
 });
 
 describe("creatine estimate", () => {
-  it("seeds 25 g on yesterday in the profile time zone", () => {
+  it.each([3, 5])(
+    "reaches the routine model ceiling after exactly 28 days at %i grams",
+    (grams) => {
+      const initial = createInitialState(NOW, TIME_ZONE);
+      const dates = Array.from({ length: 28 }, (_, index) => ({
+        dateKey: shiftDateKey("2026-07-15", index - 27),
+        grams,
+      }));
+      expect(
+        deriveCreatineEstimate({ ...initial, doses: dates.slice(0, -1) }, NOW)
+          .fillFraction,
+      ).toBeCloseTo(27 / 28);
+      expect(
+        deriveCreatineEstimate({ ...initial, doses: dates }, NOW).fillFraction,
+      ).toBe(1);
+    },
+  );
+  it("treats divided daily doses identically and ignores future entries in the estimate", () => {
+    const initial = createInitialState(NOW, TIME_ZONE);
+    const split = logDoseG(logDoseG(initial, 2, "2026-07-15"), 3, "2026-07-15");
+    const single = logDoseG(initial, 5, "2026-07-15");
+    expect(deriveCreatineEstimate(split, NOW)).toEqual(
+      deriveCreatineEstimate(single, NOW),
+    );
+    expect(
+      deriveCreatineEstimate(logDoseG(single, 20, "2026-07-16"), NOW),
+    ).toEqual(deriveCreatineEstimate(single, NOW));
+  });
+  it("rejects a new date at the storage limit without producing an invalid state", () => {
+    const initial = createInitialState(NOW, TIME_ZONE);
+    const state = {
+      ...initial,
+      doses: Array.from({ length: 5000 }, (_, index) => ({
+        dateKey: shiftDateKey("2010-01-01", index),
+        grams: 3,
+      })),
+    };
+    expect(() => logDoseG(state, 5, "2026-07-15")).toThrow(/5,000-day limit/);
+    expect(logDoseG(state, 2, "2010-01-01").doses).toHaveLength(5000);
+  });
+  it("starts with an empty journal and a clearly assumed reference baseline", () => {
     const state = createInitialState(NOW, TIME_ZONE);
 
     expect(state.profile).toEqual({
@@ -85,18 +130,22 @@ describe("creatine estimate", () => {
       dailyTargetG: 5,
       timezone: TIME_ZONE,
     });
-    expect(state.doses).toEqual([{ dateKey: "2026-07-14", grams: 25 }]);
+    expect(state.doses).toEqual([]);
+    expect(deriveCreatineEstimate(state, NOW).fillFraction).toBe(0);
   });
 
   it("maps the seeded loading day to a capped protocol fill estimate", () => {
-    const state = createInitialState(NOW, TIME_ZONE);
+    const state = seededState();
     const seedDay = new Date("2026-07-14T10:00:00.000Z");
     const estimate = deriveCreatineEstimate(state, seedDay);
 
     expect(estimate.todayDoseG).toBe(25);
     expect(estimate.loadingReferenceGPerDay).toBeCloseTo(22.5, 8);
     expect(estimate.loadingReferenceTotalG).toBeCloseTo(135, 8);
-    expect(estimate.loadingReferencePlannedIntakeRemainingG).toBeCloseTo(112.5, 8);
+    expect(estimate.loadingReferencePlannedIntakeRemainingG).toBeCloseTo(
+      112.5,
+      8,
+    );
     expect(estimate.fillFraction).toBeCloseTo(1 / 6, 8);
     expect(estimate.referenceScalePercent).toBeCloseTo(75 + 25 / 6, 8);
     expect(estimate.referenceConcentrationMmolPerKgDry).toBeCloseTo(
@@ -106,7 +155,7 @@ describe("creatine estimate", () => {
   });
 
   it("only exposes a rough gram-scale muscle pool when skeletal muscle mass is supplied", () => {
-    const initial = createInitialState(NOW, TIME_ZONE);
+    const initial = seededState();
     const state = {
       ...initial,
       profile: { ...initial.profile, skeletalMuscleMassKg: 30 },
@@ -123,7 +172,7 @@ describe("creatine estimate", () => {
   });
 
   it("does not use age or muscle mass as protocol-fill multipliers", () => {
-    const initial = createInitialState(NOW, TIME_ZONE);
+    const initial = seededState();
     const reference = deriveCreatineEstimate(initial, NOW);
     const withDisplayAndSafetyContext = deriveCreatineEstimate(
       {
@@ -137,7 +186,9 @@ describe("creatine estimate", () => {
       NOW,
     );
 
-    expect(withDisplayAndSafetyContext.fillFraction).toBe(reference.fillFraction);
+    expect(withDisplayAndSafetyContext.fillFraction).toBe(
+      reference.fillFraction,
+    );
     expect(withDisplayAndSafetyContext.referenceScalePercent).toBe(
       reference.referenceScalePercent,
     );
@@ -147,7 +198,7 @@ describe("creatine estimate", () => {
   });
 
   it("uses body weight for loading-style days but not 3–5 g routine days", () => {
-    const initial = createInitialState(NOW, TIME_ZONE);
+    const initial = seededState();
     const routineAt75Kg = deriveCreatineEstimate(
       { ...initial, doses: [{ dateKey: "2026-07-15", grams: 5 }] },
       NOW,
@@ -174,12 +225,14 @@ describe("creatine estimate", () => {
     );
 
     expect(routineAt100Kg.fillFraction).toBe(routineAt75Kg.fillFraction);
-    expect(loadingAt100Kg.fillFraction).toBeLessThan(loadingAt75Kg.fillFraction);
+    expect(loadingAt100Kg.fillFraction).toBeLessThan(
+      loadingAt75Kg.fillFraction,
+    );
     expect(loadingAt100Kg.loadingReferenceGPerDay).toBe(30);
   });
 
   it("adds a 5 g routine day and derives today's remaining amount", () => {
-    const initial = createInitialState(NOW, TIME_ZONE);
+    const initial = seededState();
     const state = logDoseG(initial, 5, "2026-07-15");
     const estimate = deriveCreatineEstimate(state, NOW);
 
@@ -192,7 +245,7 @@ describe("creatine estimate", () => {
   });
 
   it("visibly advances the protocol estimate for a 3 g routine day", () => {
-    const initial = createInitialState(NOW, TIME_ZONE);
+    const initial = seededState();
     const before = deriveCreatineEstimate(initial, NOW);
     const after = deriveCreatineEstimate(
       logDoseG(initial, 3, "2026-07-15"),
@@ -202,7 +255,9 @@ describe("creatine estimate", () => {
     expect(after.todayDoseG).toBe(3);
     expect(after.remainingTodayG).toBe(2);
     expect(after.fillFraction).toBeGreaterThan(before.fillFraction);
-    expect(after.referenceScalePercent).toBeGreaterThan(before.referenceScalePercent);
+    expect(after.referenceScalePercent).toBeGreaterThan(
+      before.referenceScalePercent,
+    );
     expect(after.routineDaysRemaining).toBe(23);
     expect(after.routinePlannedIntakeRemainingG).toBe(115);
   });
@@ -228,11 +283,11 @@ describe("creatine estimate", () => {
     "declines only after %i fully completed blank day(s)",
     (completedBlankDays) => {
       const saturated = routineStateEndingOn("2026-07-08");
-      const currentDateKey = shiftDateKey(
-        "2026-07-08",
-        completedBlankDays + 1,
+      const currentDateKey = shiftDateKey("2026-07-08", completedBlankDays + 1);
+      const estimate = deriveCreatineEstimate(
+        saturated,
+        atDate(currentDateKey),
       );
-      const estimate = deriveCreatineEstimate(saturated, atDate(currentDateKey));
 
       expect(estimate.fillFraction).toBeCloseTo(
         1 - completedBlankDays / CREATINE_MODEL.washoutDays,
@@ -312,7 +367,7 @@ describe("creatine estimate", () => {
   });
 
   it("only accepts finite, positive gram inputs", () => {
-    const state = createInitialState(NOW, TIME_ZONE);
+    const state = seededState();
     const invalidUnit = {
       amount: 3,
       dateKey: "2026-07-15",

@@ -4,16 +4,18 @@ Creatine Core is a local-first React and Three.js tracker for logging creatine i
 
 The 3D fascicle is a visual model, not a scan or measurement. It represents a population-reference concentration range and the progress implied by logged supplementation protocols. It cannot determine how much creatine a particular person has retained in muscle.
 
-## What the prototype does
+## What the app does
 
 - Logs gram-only doses against local calendar dates, including backdated entries.
-- Keeps the dose controls beside an interactive Three.js muscle-fascicle cutaway.
+- Provides a mobile daily routine, journal, evidence guide, and preferences.
+- Shows an interactive muscle bundle and single-fiber cutaway with procedural striations, connective tissue, myofibrils, and peripheral nuclei.
+- Supports quick logging, custom amounts, backdating, and reversible log changes.
 - Previews the modeled effect before saving a dose.
 - Separates the normal unsupplemented reference from the supplement-associated top-up.
 - Recomputes maintenance and washout from the dated history when the app is reopened.
 - Stores the profile and log only in the current browser.
 
-On first use, the prototype starts with the original scenario for this project: a `25 g` entry on the previous local day, a `5 g/day` routine target, and a `75 kg` example weight. Update those values before treating the display as your own history.
+On first use, the journal is empty. The starting routine goal is `5 g/day` and the example body weight is `75 kg`; change these in Settings. No dose history is invented. Existing saved histories remain unchanged, including entries created by earlier prototype versions.
 
 ## Run locally
 
@@ -52,11 +54,14 @@ npm run preview
 
 ## What the estimator means
 
-The model tracks a normalized **supplement-associated top-up**, from `0` to `100%`. The whole central reference contains `160` symbolic sites:
+The model tracks a normalized **supplement-associated top-up**, from `0` to `100%`. The central concentration reference is `120 → 160 mmol/kg dry muscle`:
 
-- `120` sites represent a typical unsupplemented population reference (`120 mmol/kg` dry muscle).
-- Up to `40` additional sites represent the modeled top-up to an upper reference (`160 mmol/kg` dry muscle).
-- Returning to baseline means `120 / 160` sites remain; it does not mean the body contains no creatine.
+- `120 mmol/kg` represents a typical unsupplemented population reference.
+- Up to `40 mmol/kg` represents a modeled increase toward the upper reference.
+- Returning to baseline does not mean the body contains no creatine.
+- A new empty journal shows no estimate yet: actual starting stores are unknown.
+
+The 3D anatomy is independent of the progress calculation. Tissue size and color do not change with intake, and there are no symbolic binding sites or animated absorption claims. Geometry is illustrative, with exaggerated spacing, visible structures, and reduced counts; it is not a microscopic reconstruction. Rotation is available by drag or keyboard-accessible buttons, with demand-based rendering and a static fallback when WebGL fails.
 
 The implementation converts date-level dose logs into progress with these deliberately simple rules. Maintenance loss is finalized only after a date has ended, so an untouched current day is not treated as missed at midnight; qualifying logged doses can raise or maintain the estimate immediately.
 

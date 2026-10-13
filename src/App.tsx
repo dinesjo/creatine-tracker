@@ -14,6 +14,7 @@ import {
   isDateKey,
   isValidProfile,
   logDoseG,
+  reconcileDoseDateAfterRollover,
   shiftDateKey,
   type Profile,
   type TrackerState,
@@ -35,7 +36,7 @@ const navigation = [
   { id: "settings", name: "Settings" },
 ] as const;
 export const number = (value: number) =>
-  new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
+  new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 }).format(value);
 function dayLabel(
   key: string,
   options: Intl.DateTimeFormatOptions = {
@@ -165,7 +166,7 @@ function ProfileForm({
             type="number"
             min="3"
             max="5"
-            step="0.5"
+            step="0.1"
             inputMode="decimal"
             required
             value={target}
@@ -383,6 +384,8 @@ export default function App() {
   );
   const [view, setView] = useState<View>("today");
   const [logDate, setLogDate] = useState<string | null>(null);
+  const [dateChosen, setDateChosen] = useState(false);
+  const previousToday = useRef(estimate.todayKey);
   const [amount, setAmount] = useState("5");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -401,6 +404,23 @@ export default function App() {
   );
   const progress = Math.round(estimate.fillFraction * 100);
   const complete = estimate.remainingTodayG === 0;
+  const hasHistory = tracker.doses.some(
+    (dose) => dose.dateKey <= estimate.todayKey,
+  );
+  useEffect(() => {
+    const before = previousToday.current;
+    setLogDate((current) =>
+      current && isDateKey(current)
+        ? reconcileDoseDateAfterRollover(
+            current,
+            before,
+            estimate.todayKey,
+            dateChosen,
+          )
+        : current,
+    );
+    previousToday.current = estimate.todayKey;
+  }, [estimate.todayKey, dateChosen]);
   const entries = [...tracker.doses].sort((a, b) =>
     b.dateKey.localeCompare(a.dateKey),
   );
@@ -421,6 +441,7 @@ export default function App() {
   }
   function openLog(date = estimate.todayKey) {
     setLogDate(date);
+    setDateChosen(date !== estimate.todayKey);
     setAmount(String(tracker.profile.dailyTargetG));
     setError("");
   }
@@ -429,13 +450,8 @@ export default function App() {
       setError("Choose today or a past date.");
       return false;
     }
-    if (
-      !Number.isFinite(grams) ||
-      grams <= 0 ||
-      grams > 50 ||
-      !Number.isInteger(grams * 2)
-    ) {
-      setError("Enter 0.5–50 grams, in half-gram increments.");
+    if (!Number.isFinite(grams) || grams <= 0 || grams > 50) {
+      setError("Enter an amount above 0 and no more than 50 grams.");
       return false;
     }
     try {
@@ -726,30 +742,34 @@ export default function App() {
                   <div>
                     <span className="eyebrow">Estimated buildup</span>
                     <strong>
-                      ~{progress}
-                      <small>%</small>
+                      {hasHistory ? `~${progress}` : "—"}
+                      {hasHistory && <small>%</small>}
                     </strong>
                   </div>
                   <div className="model-progress-context">
                     <span>
-                      {progress === 100
-                        ? "Maintenance phase"
-                        : `~${estimate.routineDaysRemaining} dose days to model ceiling`}
+                      {!hasHistory
+                        ? "Your first entry starts the estimate"
+                        : progress === 100
+                          ? "Maintenance phase"
+                          : `~${estimate.routineDaysRemaining} dose days to model ceiling`}
                     </span>
                     <p>
-                      {progress === 100
-                        ? "Keep your chosen routine."
-                        : `With your ${number(tracker.profile.dailyTargetG)} g daily routine.`}
+                      {!hasHistory
+                        ? "Starting muscle stores are unknown."
+                        : progress === 100
+                          ? "Keep your chosen routine."
+                          : `With your ${number(tracker.profile.dailyTargetG)} g daily routine.`}
                     </p>
                   </div>
                 </div>
                 <div
                   className="buildup-track"
-                  role="progressbar"
+                  role={hasHistory ? "progressbar" : undefined}
                   aria-label="Estimated protocol buildup, not measured saturation"
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={progress}
+                  aria-valuenow={hasHistory ? progress : undefined}
                 >
                   <span style={{ width: `${progress}%` }} />
                 </div>
@@ -928,7 +948,13 @@ export default function App() {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              commitDose(Number(amount), logDate);
+              // Read the actual form values as well as maintaining controlled
+              // state: native date pickers and autofill can update before React.
+              const values = new FormData(event.currentTarget);
+              commitDose(
+                Number(values.get("amount")),
+                String(values.get("date") ?? ""),
+              );
             }}
             noValidate
           >
@@ -941,11 +967,13 @@ export default function App() {
             <div className="amount-input">
               <input
                 id="dose-amount"
+                name="amount"
+                data-autofocus="true"
                 autoFocus
                 type="number"
-                min="0.5"
+                min="0.1"
                 max="50"
-                step="0.5"
+                step="0.1"
                 inputMode="decimal"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
@@ -953,7 +981,7 @@ export default function App() {
               <span>g</span>
             </div>
             <div className="dose-presets" aria-label="Dose presets">
-              {[3, 5, 10].map((grams) => (
+              {[3, 5].map((grams) => (
                 <button
                   type="button"
                   key={grams}
@@ -970,11 +998,19 @@ export default function App() {
             <input
               className="date-input"
               id="dose-date"
+              name="date"
               type="date"
               max={estimate.todayKey}
               required
               value={logDate}
-              onChange={(event) => setLogDate(event.target.value)}
+              onChange={(event) => {
+                setLogDate(event.target.value);
+                setDateChosen(true);
+              }}
+              onInput={(event) => {
+                setLogDate(event.currentTarget.value);
+                setDateChosen(true);
+              }}
             />
             {Number(amount) >= 3 && (
               <div className="dose-preview">
