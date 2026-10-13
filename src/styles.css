@@ -1715,3 +1715,94 @@ h2 {
     justify-content: center;
   }
 }
+.show-more {
+  display: flex;
+  margin: 22px auto 0;
+}
+.daily-reading > div {
+  min-width: 0;
+}
+.daily-reading > div > span {
+  padding-left: 4px;
+}
+.date-input:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+@media (max-width: 700px) {
+  .settings-form input,
+  .date-input {
+    font-size: 16px;
+  }
+  .daily-reading strong[data-long="true"] {
+    font-size: clamp(42px, 12.8vw, 50px);
+    letter-spacing: -2px;
+  }
+  .journal-list li {
+    gap: 8px;
+  }
+  .journal-list .icon-button {
+    width: 36px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+  .journal-list li > div:nth-child(2) {
+    min-width: 0;
+  }
+  .journal-amount {
+    font-size: 20px;
+  }
+  .app-shell {
+    padding-left: max(22px, env(safe-area-inset-left));
+    padding-right: max(22px, env(safe-area-inset-right));
+  }
+}
+@media (max-width: 360px) {
+  .app-shell {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+  .journal-list li {
+    gap: 5px;
+  }
+  .journal-list li strong {
+    font-size: 12px;
+  }
+  .journal-list li > div:nth-child(2) > span {
+    font-size: 10px;
+  }
+  .journal-list .icon-button {
+    width: 30px;
+  }
+  .journal-amount {
+    font-size: 18px;
+  }
+}
+.daily-reading strong[data-long="true"] {
+  font-size: 48px;
+  letter-spacing: -2px;
+}
+@media (min-width: 701px) and (max-width: 899px) {
+  .today-layout {
+    grid-template-columns: 1fr;
+  }
+  .daily-card {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .anatomy-card {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .daily-reading strong {
+    font-size: 70px;
+  }
+  .daily-reading strong[data-long="true"] {
+    font-size: 58px;
+  }
+}
+@media (max-width: 700px) {
+  .daily-reading strong[data-long="true"] {
+    font-size: clamp(42px, 12.8vw, 50px);
+  }
+}

@@ -12,6 +12,7 @@ export function useTracker() {
   const [tracker, setTracker] = useState(load.state);
   const current = useRef(tracker);
   const blocked = useRef(load.status !== "loaded" && load.status !== "initial");
+  const initialized = useRef(false);
   const [storageStatus, setStorageStatus] = useState<StorageStatus>(
     load.status === "corrupt" ||
       load.status === "unsupported" ||
@@ -32,10 +33,20 @@ export function useTracker() {
     [],
   );
   useEffect(() => {
-    if (!blocked.current)
-      setStorageStatus(
-        saveTrackerState(current.current) ? "saved" : "memory-only",
-      );
+    if (!initialized.current) {
+      initialized.current = true;
+      // Opening a current snapshot is read-only: another tab may have saved
+      // newer data between the initial render and this effect.
+      if (
+        !blocked.current &&
+        (load.status === "initial" ||
+          (load.status === "loaded" && load.source === "legacy"))
+      ) {
+        setStorageStatus(
+          saveTrackerState(current.current) ? "saved" : "memory-only",
+        );
+      }
+    }
     const sync = (event: StorageEvent) => {
       if (event.key !== TRACKER_STORAGE_KEY) return;
       const result = loadTrackerStateResult();

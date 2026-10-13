@@ -7,6 +7,7 @@ import {
   deriveCreatineEstimate,
   logDoseG,
   reconcileDoseDateAfterRollover,
+  replaceDoseG,
   shiftDateKey,
   toDateKey,
   type DoseInput,
@@ -81,6 +82,22 @@ describe("date-only helpers", () => {
 });
 
 describe("creatine estimate", () => {
+  it("corrects one daily total without adding to it or mutating the original history", () => {
+    const state = seededState();
+    const corrected = replaceDoseG(state, 5, "2026-07-14");
+    expect(corrected.doses).toEqual([{ dateKey: "2026-07-14", grams: 5 }]);
+    expect(state.doses[0].grams).toBe(25);
+    expect(deriveCreatineEstimate(corrected, NOW).fillFraction).toBeCloseTo(
+      1 / 28,
+    );
+    expect(() => replaceDoseG(state, 5, "2026-07-13")).toThrow(/no longer/);
+    expect(() => replaceDoseG(state, Number.NaN, "2026-07-14")).toThrow();
+  });
+  it("does not leave a meaningless remainder after fractional doses complete a goal", () => {
+    let state = createInitialState(NOW, TIME_ZONE);
+    for (let i = 0; i < 50; i++) state = logDoseG(state, 0.1, "2026-07-15");
+    expect(deriveCreatineEstimate(state, NOW).remainingTodayG).toBe(0);
+  });
   it.each([3, 5])(
     "reaches the routine model ceiling after exactly 28 days at %i grams",
     (grams) => {

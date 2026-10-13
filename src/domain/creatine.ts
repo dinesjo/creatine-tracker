@@ -349,6 +349,33 @@ export function logDoseG(
   return addDose(state, { amount: grams, dateKey, unit: "g" });
 }
 
+export function replaceDoseG(
+  state: TrackerState,
+  grams: number,
+  dateKey: string,
+): TrackerState {
+  assertTrackerState(state);
+  if (
+    !isDateKey(dateKey) ||
+    !state.doses.some((dose) => dose.dateKey === dateKey)
+  ) {
+    throw new RangeError(
+      "This entry is no longer in the journal. Reopen it to make a change.",
+    );
+  }
+  if (!isFiniteNumber(grams) || grams <= 0 || grams > MAX_SINGLE_DOSE_G) {
+    throw new RangeError(
+      `Daily total must be above 0 and no more than ${MAX_SINGLE_DOSE_G} grams`,
+    );
+  }
+  return {
+    ...state,
+    doses: state.doses.map((dose) =>
+      dose.dateKey === dateKey ? { dateKey, grams } : { ...dose },
+    ),
+  };
+}
+
 export function getDoseForDate(state: TrackerState, dateKey: string): number {
   assertTrackerState(state);
   if (!isDateKey(dateKey))
@@ -461,7 +488,8 @@ export function deriveCreatineEstimate(
   assertTrackerState(state);
   const todayKey = toDateKey(now, state.profile.timezone);
   const todayDoseG = getDoseForDate(state, todayKey);
-  const remainingTodayG = Math.max(0, state.profile.dailyTargetG - todayDoseG);
+  const gap = state.profile.dailyTargetG - todayDoseG;
+  const remainingTodayG = gap > MODEL_EPSILON ? gap : 0;
   const fillFraction = calculateFillFraction(state, todayKey);
 
   const referenceScalePercent =

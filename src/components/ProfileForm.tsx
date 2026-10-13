@@ -1,0 +1,208 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { Profile } from "../domain/creatine";
+import {
+  validateProfileInputs,
+  type ProfileField,
+} from "../domain/profileInput";
+import { Icon } from "./Icon";
+export function ProfileForm({
+  profile,
+  onSave,
+}: {
+  profile: Profile;
+  onSave: (profile: Profile) => void;
+}) {
+  const [values, setValues] = useState({
+    weight: String(profile.weightKg),
+    target: String(profile.dailyTargetG),
+    muscle:
+      profile.skeletalMuscleMassKg === undefined
+        ? ""
+        : String(profile.skeletalMuscleMassKg),
+    timezone: profile.timezone,
+  });
+  const [error, setError] = useState<{
+    field: ProfileField;
+    message: string;
+  } | null>(null);
+  useEffect(() => {
+    setValues({
+      weight: String(profile.weightKg),
+      target: String(profile.dailyTargetG),
+      muscle:
+        profile.skeletalMuscleMassKg === undefined
+          ? ""
+          : String(profile.skeletalMuscleMassKg),
+      timezone: profile.timezone,
+    });
+    setError(null);
+  }, [
+    profile.weightKg,
+    profile.dailyTargetG,
+    profile.skeletalMuscleMassKg,
+    profile.timezone,
+  ]);
+  const zones = useMemo(() => {
+    try {
+      return [
+        ...new Set([
+          "UTC",
+          profile.timezone,
+          ...Intl.supportedValuesOf("timeZone"),
+        ]),
+      ];
+    } catch {
+      return [
+        ...new Set([
+          "UTC",
+          profile.timezone,
+          "Europe/Stockholm",
+          "Europe/London",
+          "America/New_York",
+          "Asia/Tokyo",
+          "Australia/Sydney",
+        ]),
+      ];
+    }
+  }, [profile.timezone]);
+  function change(field: ProfileField, value: string) {
+    setValues((current) => ({ ...current, [field]: value }));
+    if (error?.field === field) setError(null);
+  }
+  function described(field: ProfileField) {
+    return `${field}-help${error?.field === field ? " profile-form-error" : ""}`;
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const result = validateProfileInputs(profile, {
+      weight: String(data.get("weight") ?? ""),
+      target: String(data.get("target") ?? ""),
+      muscle: String(data.get("muscle") ?? ""),
+      timezone: String(data.get("timezone") ?? ""),
+    });
+    if (!result.ok) {
+      setError(result);
+      document.getElementById(result.field)?.focus();
+      return;
+    }
+    onSave(result.profile);
+    setError(null);
+  }
+  return (
+    <form onSubmit={submit} className="settings-form" noValidate>
+      <div className="settings-row">
+        <div>
+          <label htmlFor="target">Daily creatine goal</label>
+          <p id="target-help">
+            A routine you choose, within the common 3–5 g range.
+          </p>
+        </div>
+        <div className="input-unit">
+          <input
+            id="target"
+            name="target"
+            type="number"
+            min="3"
+            max="5"
+            step="0.1"
+            inputMode="decimal"
+            required
+            value={values.target}
+            onChange={(e) => change("target", e.target.value)}
+            aria-invalid={error?.field === "target" || undefined}
+            aria-describedby={described("target")}
+          />
+          <span>g</span>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div>
+          <label htmlFor="weight">Body weight</label>
+          <p id="weight-help">
+            Starts with a 75 kg example. Changes recalculate all loading
+            estimates.
+          </p>
+        </div>
+        <div className="input-unit">
+          <input
+            id="weight"
+            name="weight"
+            type="number"
+            min="20"
+            max="400"
+            step="0.1"
+            inputMode="decimal"
+            required
+            value={values.weight}
+            onChange={(e) => change("weight", e.target.value)}
+            aria-invalid={error?.field === "weight" || undefined}
+            aria-describedby={described("weight")}
+          />
+          <span>kg</span>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div>
+          <label htmlFor="muscle">
+            Skeletal muscle mass <span className="quiet">(optional)</span>
+          </label>
+          <p id="muscle-help">
+            Adds a rough scale reference in the guide. Different from lean mass.
+          </p>
+        </div>
+        <div className="input-unit">
+          <input
+            id="muscle"
+            name="muscle"
+            type="number"
+            min="5"
+            max="100"
+            step="0.1"
+            inputMode="decimal"
+            value={values.muscle}
+            placeholder="—"
+            onChange={(e) => change("muscle", e.target.value)}
+            aria-invalid={error?.field === "muscle" || undefined}
+            aria-describedby={described("muscle")}
+          />
+          <span>kg</span>
+        </div>
+      </div>
+      <div className="settings-row timezone-row">
+        <div>
+          <label htmlFor="timezone">Time zone</label>
+          <p id="timezone-help">
+            Determines when today begins. Existing dates stay as logged.
+          </p>
+        </div>
+        <input
+          id="timezone"
+          name="timezone"
+          list="timezones"
+          required
+          value={values.timezone}
+          onChange={(e) => change("timezone", e.target.value)}
+          aria-invalid={error?.field === "timezone" || undefined}
+          aria-describedby={described("timezone")}
+        />
+        <datalist id="timezones">
+          {zones.map((zone) => (
+            <option key={zone} value={zone}>
+              {zone.replaceAll("_", " ")}
+            </option>
+          ))}
+        </datalist>
+      </div>
+      {error && (
+        <p role="alert" className="form-error" id="profile-form-error">
+          {error.message}
+        </p>
+      )}
+      <button type="submit" className="button primary">
+        Save changes
+        <Icon name="check" size={18} />
+      </button>
+    </form>
+  );
+}

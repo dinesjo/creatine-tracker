@@ -5,39 +5,38 @@ import {
   useRef,
   useState,
   useEffect,
-  type FormEvent,
   type CSSProperties,
 } from "react";
 import {
   deriveCreatineEstimate,
   formatDateKey,
   isDateKey,
-  isValidProfile,
   logDoseG,
   reconcileDoseDateAfterRollover,
+  replaceDoseG,
   shiftDateKey,
-  type Profile,
   type TrackerState,
 } from "./domain/creatine";
 import { useTracker } from "./hooks/useTracker";
 import { useLiveNow, useReducedMotion } from "./hooks/usePreferences";
 import { CoreMark, Icon } from "./components/Icon";
+import { ProfileForm } from "./components/ProfileForm";
 import { Modal } from "./components/Modal";
 import { DataTools } from "./components/DataTools";
 import { mergeBackup } from "./storage/backup";
+import { useNavigation, type View } from "./hooks/useNavigation";
 const CreatineScene = lazy(() =>
   import("./components/CreatineScene").then((module) => ({
     default: module.CreatineScene,
   })),
 );
-type View = "today" | "history" | "guide" | "settings";
 const navigation = [
   { id: "today", name: "Today" },
   { id: "history", name: "Journal" },
   { id: "guide", name: "Guide" },
   { id: "settings", name: "Settings" },
 ] as const;
-export const number = (value: number) =>
+const number = (value: number) =>
   new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 }).format(value);
 function dayLabel(
   key: string,
@@ -111,141 +110,6 @@ function Week({
     </section>
   );
 }
-function ProfileForm({
-  profile,
-  onSave,
-}: {
-  profile: Profile;
-  onSave: (profile: Profile) => void;
-}) {
-  const [weight, setWeight] = useState(String(profile.weightKg));
-  const [target, setTarget] = useState(String(profile.dailyTargetG));
-  const [muscle, setMuscle] = useState(
-    profile.skeletalMuscleMassKg === undefined
-      ? ""
-      : String(profile.skeletalMuscleMassKg),
-  );
-  const [timezone, setTimezone] = useState(profile.timezone);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setWeight(String(profile.weightKg));
-    setTarget(String(profile.dailyTargetG));
-    setMuscle(
-      profile.skeletalMuscleMassKg === undefined
-        ? ""
-        : String(profile.skeletalMuscleMassKg),
-    );
-    setTimezone(profile.timezone);
-  }, [profile]);
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const next = {
-      ...profile,
-      weightKg: Number(weight),
-      dailyTargetG: Number(target),
-      timezone: timezone.trim(),
-      skeletalMuscleMassKg: muscle.trim() === "" ? undefined : Number(muscle),
-    };
-    if (!isValidProfile(next)) {
-      setError(
-        "Use a weight of 20–400 kg, a goal of 3–5 g, a valid time zone, and an optional muscle mass of 5–100 kg below your body weight.",
-      );
-      return;
-    }
-    onSave(next);
-    setError("");
-  }
-  return (
-    <form onSubmit={submit} className="settings-form" noValidate>
-      <div className="settings-row">
-        <div>
-          <label htmlFor="target">Daily creatine goal</label>
-          <p>A routine you choose, within the common 3–5 g range.</p>
-        </div>
-        <div className="input-unit">
-          <input
-            id="target"
-            type="number"
-            min="3"
-            max="5"
-            step="0.1"
-            inputMode="decimal"
-            required
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-          />
-          <span>g</span>
-        </div>
-      </div>
-      <div className="settings-row">
-        <div>
-          <label htmlFor="weight">Body weight</label>
-          <p>Used for the loading reference in the guide.</p>
-        </div>
-        <div className="input-unit">
-          <input
-            id="weight"
-            type="number"
-            min="20"
-            max="400"
-            step="0.1"
-            inputMode="decimal"
-            required
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-          />
-          <span>kg</span>
-        </div>
-      </div>
-      <div className="settings-row">
-        <div>
-          <label htmlFor="muscle">
-            Skeletal muscle mass <span className="quiet">(optional)</span>
-          </label>
-          <p>
-            Leave blank unless you have an estimate. Different from lean mass.
-          </p>
-        </div>
-        <div className="input-unit">
-          <input
-            id="muscle"
-            type="number"
-            min="5"
-            max="100"
-            step="0.1"
-            inputMode="decimal"
-            value={muscle}
-            placeholder="—"
-            onChange={(e) => setMuscle(e.target.value)}
-          />
-          <span>kg</span>
-        </div>
-      </div>
-      <div className="settings-row timezone-row">
-        <div>
-          <label htmlFor="timezone">Time zone</label>
-          <p>Determines when today begins. Existing dates stay as logged.</p>
-        </div>
-        <input
-          id="timezone"
-          required
-          value={timezone}
-          placeholder="Europe/Stockholm"
-          onChange={(e) => setTimezone(e.target.value)}
-        />
-      </div>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      <button className="button primary" type="submit">
-        Save changes
-        <Icon name="check" size={18} />
-      </button>
-    </form>
-  );
-}
 function Guide({ tracker }: { tracker: TrackerState }) {
   return (
     <div className="guide-layout">
@@ -314,7 +178,7 @@ function Guide({ tracker }: { tracker: TrackerState }) {
               0.3 g/kg/day.
             </p>
             <p>
-              At your {number(tracker.profile.weightKg)} kg profile, that
+              At the current {number(tracker.profile.weightKg)} kg profile, that
               reference is {number(tracker.profile.weightKg * 0.3)} g/day. It is
               context, not an individualized instruction. Core caps modeled
               daily gains at the loading anchor.
@@ -357,6 +221,33 @@ function Guide({ tracker }: { tracker: TrackerState }) {
             </a>
           </div>
         </details>
+        {tracker.profile.skeletalMuscleMassKg !== undefined && (
+          <details className="paper disclosure">
+            <summary>Your muscle-scale reference</summary>
+            <div>
+              <p>
+                With {number(tracker.profile.skeletalMuscleMassKg)} kg of
+                skeletal muscle, a population assumption of 4.3 g of creatine
+                per kg of wet muscle gives roughly{" "}
+                {Math.round((tracker.profile.skeletalMuscleMassKg * 4.3) / 5) *
+                  5}{" "}
+                g as a scale illustration.
+              </p>
+              <p>
+                That assumption varies by muscle, diet, age and activity. It
+                cannot establish your retained creatine. This optional input
+                does not change the buildup calculation.
+              </p>
+              <a
+                href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9745476/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Muscle-creatine concentration review ↗
+              </a>
+            </div>
+          </details>
+        )}
         <details className="paper disclosure">
           <summary>Who is this intended for?</summary>
           <div>
@@ -384,9 +275,14 @@ export default function App() {
     () => deriveCreatineEstimate(tracker, now),
     [tracker, now],
   );
-  const [view, setView] = useState<View>("today");
+  const { view, navigate: changeView } = useNavigation();
   const [logDate, setLogDate] = useState<string | null>(null);
   const [dateChosen, setDateChosen] = useState(false);
+  const [editing, setEditing] = useState<{
+    dateKey: string;
+    before: number;
+  } | null>(null);
+  const [visibleEntries, setVisibleEntries] = useState(30);
   const previousToday = useRef(estimate.todayKey);
   const [amount, setAmount] = useState("5");
   const [error, setError] = useState("");
@@ -427,6 +323,11 @@ export default function App() {
   const entries = [...tracker.doses].sort((a, b) =>
     b.dateKey.localeCompare(a.dateKey),
   );
+  useEffect(() => {
+    setLogDate(null);
+    setEditing(null);
+    setError("");
+  }, [view]);
   function notify(text: string) {
     setMessage(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -436,16 +337,24 @@ export default function App() {
     }, 12_000);
   }
   function navigate(next: View) {
-    setView(next);
+    changeView(next);
     window.scrollTo({ top: 0, behavior: "instant" });
     requestAnimationFrame(() =>
       mainRef.current?.focus({ preventScroll: true }),
     );
   }
   function openLog(date = estimate.todayKey) {
+    setEditing(null);
     setLogDate(date);
     setDateChosen(date !== estimate.todayKey);
     setAmount(String(tracker.profile.dailyTargetG));
+    setError("");
+  }
+  function openEdit(dateKey: string, grams: number) {
+    setEditing({ dateKey, before: grams });
+    setLogDate(dateKey);
+    setDateChosen(true);
+    setAmount(String(grams));
     setError("");
   }
   function commitDose(grams: number, date: string) {
@@ -461,19 +370,30 @@ export default function App() {
       update((state) => {
         const before =
           state.doses.find((dose) => dose.dateKey === date)?.grams ?? 0;
-        if (before + grams > 50)
+        if (editing && (date !== editing.dateKey || before !== editing.before))
+          throw new Error(
+            "This entry changed while you were editing. Close and reopen it to review the latest total.",
+          );
+        if (!editing && before + grams > 50)
           throw new Error(
             "This would exceed the 50 g daily logging limit. Check the amount and date.",
           );
-        const next = logDoseG(state, grams, date);
-        setUndo({ dateKey: date, before, after: before + grams });
+        const next = editing
+          ? replaceDoseG(state, grams, date)
+          : logDoseG(state, grams, date);
+        setUndo({
+          dateKey: date,
+          before,
+          after: editing ? grams : before + grams,
+        });
         return next;
       });
       setLogDate(null);
       setError("");
       notify(
-        `${number(grams)} g logged ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
+        `${number(grams)} g ${editing ? "total saved" : "logged"} ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
       );
+      setEditing(null);
       return true;
     } catch (reason) {
       setError(
@@ -532,14 +452,26 @@ export default function App() {
     )
       return estimate;
     try {
-      return deriveCreatineEstimate(logDoseG(tracker, grams, logDate), now);
+      return deriveCreatineEstimate(
+        editing
+          ? replaceDoseG(tracker, grams, logDate)
+          : logDoseG(tracker, grams, logDate),
+        now,
+      );
     } catch {
       return estimate;
     }
-  }, [amount, logDate, tracker, now, estimate]);
+  }, [amount, logDate, tracker, now, estimate, editing]);
   return (
     <div className="app-shell">
-      <a href="#main" className="skip-link">
+      <a
+        href="#main"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
         Skip to content
       </a>
       <header className="app-header">
@@ -639,7 +571,9 @@ export default function App() {
                 </div>
                 <div className="daily-reading">
                   <div>
-                    <strong>{number(estimate.todayDoseG)}</strong>
+                    <strong data-long={number(estimate.todayDoseG).length >= 3}>
+                      {number(estimate.todayDoseG)}
+                    </strong>
                     <span> / {number(tracker.profile.dailyTargetG)} g</span>
                     <p>
                       {complete
@@ -822,7 +756,7 @@ export default function App() {
                 </div>
               ) : (
                 <ul className="journal-list">
-                  {entries.map((dose) => (
+                  {entries.slice(0, visibleEntries).map((dose) => (
                     <li key={dose.dateKey}>
                       <div className="journal-date">
                         <span>
@@ -845,6 +779,14 @@ export default function App() {
                         <small> g</small>
                       </span>
                       <button
+                        className="icon-button"
+                        type="button"
+                        onClick={() => openEdit(dose.dateKey, dose.grams)}
+                        aria-label={`Edit total on ${formatDateKey(dose.dateKey, "en-GB")}`}
+                      >
+                        <Icon name="settings" size={16} />
+                      </button>
+                      <button
                         className="icon-button remove-button"
                         onClick={() => remove(dose.dateKey)}
                         aria-label={`Remove ${number(dose.grams)} g on ${formatDateKey(dose.dateKey, "en-GB")}`}
@@ -854,6 +796,15 @@ export default function App() {
                     </li>
                   ))}
                 </ul>
+              )}
+              {entries.length > visibleEntries && (
+                <button
+                  className="button secondary show-more"
+                  onClick={() => setVisibleEntries((count) => count + 30)}
+                >
+                  Show more entries ({entries.length - visibleEntries}{" "}
+                  remaining)
+                </button>
               )}
             </section>
           </>
@@ -948,7 +899,7 @@ export default function App() {
       )}
       {logDate !== null && (
         <Modal
-          title="Log creatine"
+          title={editing ? "Edit daily total" : "Log creatine"}
           onClose={() => {
             setLogDate(null);
             setError("");
@@ -962,13 +913,15 @@ export default function App() {
               const values = new FormData(event.currentTarget);
               commitDose(
                 Number(values.get("amount")),
-                String(values.get("date") ?? ""),
+                editing ? editing.dateKey : String(values.get("date") ?? ""),
               );
             }}
             noValidate
           >
             <p className="modal-intro">
-              Record what you actually took. Daily entries are added together.
+              {editing
+                ? "Update the recorded total for this day. This replaces the previous amount."
+                : "Record the grams of creatine monohydrate you took. Daily entries are added together."}
             </p>
             <label className="field-label" htmlFor="dose-amount">
               Amount in grams
@@ -1011,6 +964,7 @@ export default function App() {
               type="date"
               max={estimate.todayKey}
               required
+              disabled={Boolean(editing)}
               value={logDate}
               onChange={(event) => {
                 setLogDate(event.target.value);
@@ -1027,10 +981,11 @@ export default function App() {
                 <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
               </div>
             )}
-            {Number(amount) +
-              (tracker.doses.find((dose) => dose.dateKey === logDate)?.grams ??
-                0) >
-              estimate.loadingReferenceGPerDay && (
+            {(editing
+              ? Number(amount)
+              : Number(amount) +
+                (tracker.doses.find((dose) => dose.dateKey === logDate)
+                  ?.grams ?? 0)) > estimate.loadingReferenceGPerDay && (
               <p className="caution">
                 Above the model’s loading reference. Added effect is capped;
                 check your amount.
@@ -1042,7 +997,7 @@ export default function App() {
               </p>
             )}
             <button className="button primary" type="submit">
-              Save entry
+              {editing ? "Save daily total" : "Save entry"}
               <Icon name="check" size={18} />
             </button>
             <p className="modal-footnote">
