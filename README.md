@@ -111,6 +111,14 @@ That means:
 - Settings provides a portable JSON backup and a chronological CSV export. JSON import validates the entire file before applying it, defaults to adding missing dates without double-counting overlaps, and lets you explicitly replace the profile and history. A backup of the previous state downloads before an import.
 - A hosting provider can still receive ordinary web-request metadata when serving the static files; it does not receive the tracker state from this application code.
 
+## Install and use offline
+
+Core is an installable PWA. After a successful online visit, its app assets, including the 3D module, are cached for offline use. Logging still uses browser-local storage. Use your browser's Install App or Add to Home Screen action; Settings shows whether offline preparation succeeded.
+
+App updates require an explicit action. The Update button is disabled while a profile or dose draft is open, and an update in another tab does not automatically reload a draft. Browser storage is kept across app updates. Offline availability requires HTTPS or a localhost origin, and can be affected by browser cache eviction or private-browsing restrictions.
+
+The committed icon exports use the same source mark as the app header, in `src/assets/core-mark.json`. Regenerate them with `python3 scripts/generate_icons.py` (requires Pillow). Separate regular and maskable PNGs are provided; the exporter validates the maskable mark's safe area. Python is not required to build or run the app.
+
 ## Static deployment
 
 This is a client-only Vite application and needs no runtime server, secrets, or environment variables. Build it with `npm run build` and publish the generated `dist/` directory to a static host. The official [Vite static-deployment guide](https://vite.dev/guide/static-deploy.html) covers GitHub Pages, Cloudflare Pages, Netlify, Vercel, and other hosts.

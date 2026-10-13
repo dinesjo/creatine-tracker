@@ -8,9 +8,11 @@ import { Icon } from "./Icon";
 export function ProfileForm({
   profile,
   onSave,
+  onDirtyChange,
 }: {
   profile: Profile;
   onSave: (profile: Profile) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [values, setValues] = useState({
     weight: String(profile.weightKg),
@@ -25,6 +27,24 @@ export function ProfileForm({
     field: ProfileField;
     message: string;
   } | null>(null);
+  useEffect(() => {
+    onDirtyChange?.(
+      values.weight !== String(profile.weightKg) ||
+        values.target !== String(profile.dailyTargetG) ||
+        values.muscle !==
+          (profile.skeletalMuscleMassKg === undefined
+            ? ""
+            : String(profile.skeletalMuscleMassKg)) ||
+        values.timezone !== profile.timezone,
+    );
+  }, [
+    values,
+    profile.weightKg,
+    profile.dailyTargetG,
+    profile.skeletalMuscleMassKg,
+    profile.timezone,
+    onDirtyChange,
+  ]);
   useEffect(() => {
     setValues({
       weight: String(profile.weightKg),
@@ -87,6 +107,15 @@ export function ProfileForm({
       return;
     }
     onSave(result.profile);
+    setValues({
+      weight: String(result.profile.weightKg),
+      target: String(result.profile.dailyTargetG),
+      muscle:
+        result.profile.skeletalMuscleMassKg === undefined
+          ? ""
+          : String(result.profile.skeletalMuscleMassKg),
+      timezone: result.profile.timezone,
+    });
     setError(null);
   }
   return (

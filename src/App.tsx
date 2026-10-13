@@ -25,6 +25,9 @@ import { Modal } from "./components/Modal";
 import { DataTools } from "./components/DataTools";
 import { mergeBackup } from "./storage/backup";
 import { useNavigation, type View } from "./hooks/useNavigation";
+import { usePwa } from "./hooks/usePwa";
+import { InstallCard } from "./components/InstallCard";
+import { SceneBoundary } from "./components/SceneBoundary";
 const CreatineScene = lazy(() =>
   import("./components/CreatineScene").then((module) => ({
     default: module.CreatineScene,
@@ -268,6 +271,7 @@ function Guide({ tracker }: { tracker: TrackerState }) {
   );
 }
 export default function App() {
+  const pwa = usePwa();
   const { tracker, update, storageStatus, recoverStorage } = useTracker();
   const now = useLiveNow();
   const reducedMotion = useReducedMotion();
@@ -287,6 +291,7 @@ export default function App() {
   const [amount, setAmount] = useState("5");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [profileDirty, setProfileDirty] = useState(false);
   const [undo, setUndo] = useState<null | {
     dateKey: string;
     before: number;
@@ -327,6 +332,7 @@ export default function App() {
     setLogDate(null);
     setEditing(null);
     setError("");
+    setProfileDirty(false);
   }, [view]);
   function notify(text: string) {
     setMessage(text);
@@ -508,6 +514,37 @@ export default function App() {
         </button>
       </header>
       <main id="main" ref={mainRef} tabIndex={-1}>
+        {pwa.offline && (
+          <p className="offline-notice" role="status">
+            You’re offline. Your entries still save on this device.
+          </p>
+        )}
+        {pwa.needRefresh && (
+          <div className="update-notice" role="status">
+            <div>
+              <strong>
+                {pwa.reloadRequired
+                  ? "Core was updated in another tab."
+                  : "A new version of Core is available."}
+              </strong>
+              <p>
+                {profileDirty || logDate !== null
+                  ? "Save or close your unfinished edits before updating."
+                  : "Your saved journal will be kept when you update."}
+              </p>
+            </div>
+            <button
+              className="button primary small"
+              disabled={profileDirty || logDate !== null}
+              onClick={() => void pwa.update()}
+            >
+              Update app
+            </button>
+            <button className="text-button" onClick={pwa.postpone}>
+              Later
+            </button>
+          </div>
+        )}
         {storageStatus !== "saved" && (
           <div className="storage-notice" role="alert">
             <div>
@@ -653,16 +690,18 @@ export default function App() {
                   </button>
                 </div>
                 <div className="scene-slot">
-                  <Suspense
-                    fallback={
-                      <div className="model-loading">
-                        <CoreMark />
-                        <span>Preparing your muscle view</span>
-                      </div>
-                    }
-                  >
-                    <CreatineScene reducedMotion={reducedMotion} />
-                  </Suspense>
+                  <SceneBoundary>
+                    <Suspense
+                      fallback={
+                        <div className="model-loading">
+                          <CoreMark />
+                          <span>Preparing your muscle view</span>
+                        </div>
+                      }
+                    >
+                      <CreatineScene reducedMotion={reducedMotion} />
+                    </Suspense>
+                  </SceneBoundary>
                 </div>
                 <div className="anatomy-caption">
                   <span>Schematic anatomy · not to scale</span>
@@ -817,6 +856,7 @@ export default function App() {
                 <h2>Your routine</h2>
                 <ProfileForm
                   profile={tracker.profile}
+                  onDirtyChange={setProfileDirty}
                   onSave={(profile) => {
                     update((state) => ({ ...state, profile }));
                     notify("Preferences saved.");
@@ -850,6 +890,7 @@ export default function App() {
                 setUndo(null);
               }}
             />
+            <InstallCard pwa={pwa} />
           </>
         )}
         <footer className="app-footer">

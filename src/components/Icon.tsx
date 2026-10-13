@@ -1,3 +1,4 @@
+import mark from "../assets/core-mark.json";
 type IconName =
   | "today"
   | "history"
@@ -51,12 +52,18 @@ export function CoreMark() {
       fill="none"
       aria-hidden="true"
     >
-      <path
-        d="M8 6c12 0 4 20 16 20M4 10c12 0 4 16 16 16M12 6c12 0 4 16 16 16"
-        stroke="currentColor"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-      />
+      {mark.paths.map((points, index) => (
+        <path
+          key={index}
+          d={`M${points[0].join(" ")}C${points
+            .slice(1)
+            .map((point) => point.join(" "))
+            .join(" ")}`}
+          stroke="currentColor"
+          strokeWidth={mark.strokeWidth}
+          strokeLinecap="round"
+        />
+      ))}
     </svg>
   );
 }

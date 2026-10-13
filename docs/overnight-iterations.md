@@ -1,0 +1,35 @@
+# Core UI and reliability iterations — 13 October 2026
+
+Work is local and committed in stages. No push or deployment has been performed.
+
+## Completed iterations
+
+- `11047ae`: Replace the dense simulator dashboard with a focused Today view, mobile navigation, a journal, guide, and preferences. Add quick logging and reversible changes.
+- `d8d64b7`: Build an anatomy explorer with packed muscle fibers, striated myofibrils, peripheral nuclei, connective tissue and cross-sections. Provide bundle/fiber views, keyboard-accessible rotation and demand-based rendering.
+- `c45083a`: Remove invented first-use dose history. Keep existing data. Harden native date-picker submission, midnight handling, fractional amounts and the journal size limit.
+- `f347042`: Improve supporting-text readability and contrast, align the app icon and browser theme, add validated JSON backup/import and CSV export, and patch audited build dependencies.
+- `b1016a1`: Add editable daily totals, browser back/reload support, bounded long-history rendering, field-specific profile validation, and storage synchronization that preserves unfinished inputs.
+
+## Verification so far
+
+- Production builds and TypeScript checks pass.
+- 51 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry and profile validation.
+- Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
+- Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
+- A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
+- The production PWA was loaded, its isolated preview server was stopped and confirmed unreachable, and Browser successfully reloaded, logged a dose, retained it on another reload, and loaded the lazy 3D fiber view.
+- Icon exports have distinct regular and maskable variants. The maskable mark stays within a 31.6% radius, safely inside the central 40% radius.
+
+Screenshots are kept in the ignored `output/overnight/` directory. Browser tests use disposable localhost origins, separate from any deployed app.
+
+## Evidence boundaries
+
+The calculation remains a protocol-calibrated interpolation, not a validated personal pharmacokinetic model. Initial stores are unknown. The 3D illustration is independent of supplementation progress; size, color, and structures are not presented as measured tissue or binding sites. The NIH adult routine guidance, AIS loading reference, Hultman protocol comparison, ISSN washout summary, and muscle-creatine concentration review are linked in the app and README.
+
+## Continuing work
+
+The offline iteration has passed production Browser checks, including update-blocking for a draft and updating one tab while preserving a second tab's unsaved 82 kg profile input. Continue reviewing responsiveness, accessibility, progress-history presentation, and optional protein tracking without crowding the core daily routine. Keep making tested commits until the authorized usage limit is reached.
+
+No real iOS or Android device test has been performed yet. Responsive Browser testing is useful evidence but does not establish device GPU performance or platform-specific installation behavior.
+
+The host is running Node 22.23.1, matching the supported build/CI engine. The Docker daemon is unavailable, so a container smoke test has not been run.
