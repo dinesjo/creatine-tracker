@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 127 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 128 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -75,3 +75,5 @@ The journal month heading now opens a native-select month/year form. It validate
 The single-fiber explorer now opens a sarcomere with a hexagonal myosin/actin lattice, paired projecting heads, Z-disc planes and a central M-line. Extended/shortened views keep filament lengths fixed and change overlap; tests check these invariants, six thin neighbors per thick filament, finite heads and camera bounds. Browser reviewed mobile and desktop poses, cross-section and reset, with unchanged protocol progress and no shader errors. Striation shading now distinguishes light I regions, darker A bands, central H/M features and Z lines, with antialiasing and smooth cut faces. Geometry remains a reduced, schematic illustration. The OpenStax explanation and the skeletal-filament lattice research are linked as references.
 
 Today places the rolling week with the daily controls: beside anatomy on desktop and ahead of it on mobile/tablet. Browser confirmed existing-day editing in the new location, no horizontal overflow at 320/390/820/1440 px, and a fresh mobile load with zero canvases until scrolling revealed the anatomy. The preview reserves the measured layout space and uses IntersectionObserver with an immediate fallback when unsupported. Dialog focus restoration now preserves scroll position.
+
+Protein tracking now has its own category in the rolling seven-day strip. Existing protein dates open protein editing; turning the feature off hides both Today surfaces while retaining journal records. Large weekly totals round with an explicit approximation marker, and accessible labels/dialogs retain exact amounts. Browser checked 499.999 g displayed as ~500 g at 320 px, undo, independent category editing and off/on persistence. Settings shows the manually chosen goal per kilogram of the current weight profile, with 150 g at 84 kg correctly described as about 1.8 g/kg.

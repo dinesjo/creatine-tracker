@@ -117,7 +117,7 @@ That means:
 
 ## Optional protein tracking
 
-Enable protein in Settings to add a compact daily card and a protein category in the journal. Enter grams of protein content from a known portion or label, not the total food or powder weight. The initial 120 g goal is an example, and can be changed. Protein entries do not affect the creatine estimate. Disabling the daily card keeps all history and backups.
+Enable protein in Settings to add a compact daily card and protein categories in the rolling week and journal. Settings also shows the chosen goal relative to the current weight profile; it does not choose a target for you. Enter grams of protein content from a known portion or label, not the total food or powder weight. The initial 120 g goal is an example, and can be changed. Protein entries do not affect the creatine estimate. Disabling the daily card keeps all history and backups.
 
 The guide links NIH athlete protein guidance and shows its population range for the current weight profile. It does not diagnose individual needs or provide a food database. Storage and JSON backups use version 2 to preserve nutrition data; existing version-one creatine histories and backups are still accepted.
 

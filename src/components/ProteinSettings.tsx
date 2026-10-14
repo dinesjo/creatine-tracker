@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Profile } from "../domain/creatine";
 import { DEFAULT_PROTEIN_GOAL_G } from "../domain/protein";
 import { Icon } from "./Icon";
+import { formatQuantity } from "../domain/format";
 export function ProteinSettings({
   profile,
   onChange,
@@ -19,6 +20,8 @@ export function ProteinSettings({
   const savedGoal = profile.protein?.dailyTargetG ?? DEFAULT_PROTEIN_GOAL_G;
   const [goal, setGoal] = useState(String(savedGoal)),
     [error, setError] = useState("");
+  const target = Number(goal);
+  const goalIsValid = Number.isFinite(target) && target >= 20 && target <= 500;
   const previousGoal = useRef(String(savedGoal));
   const [externalChange, setExternalChange] = useState(false);
   useEffect(() => {
@@ -145,11 +148,21 @@ export function ProteinSettings({
                   setError("");
                 }}
                 aria-invalid={Boolean(error) || undefined}
-                aria-describedby={`protein-goal-help${error ? " protein-goal-error" : ""}`}
+                aria-describedby={`protein-goal-help${goalIsValid ? " protein-goal-context" : ""}${error ? " protein-goal-error" : ""}`}
               />
               <span>g</span>
             </div>
           </div>
+          {goalIsValid && (
+            <p className="protein-goal-context" id="protein-goal-context">
+              About{" "}
+              {formatQuantity(
+                Math.round((target / profile.weightKg) * 10) / 10,
+              )}{" "}
+              g/kg at the current {formatQuantity(profile.weightKg)} kg profile.
+              Your goal stays manually chosen.
+            </p>
+          )}
           {error && (
             <p className="form-error" role="alert" id="protein-goal-error">
               {error}
@@ -162,7 +175,7 @@ export function ProteinSettings({
         </form>
       )}
       <p className="protein-setting-note">
-        Turning this off hides the daily card. Recorded entries stay in your
+        Turning this off hides protein from Today. Recorded entries stay in your
         journal and backups.
       </p>
     </section>

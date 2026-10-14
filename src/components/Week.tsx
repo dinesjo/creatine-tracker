@@ -2,6 +2,7 @@ import { shiftDateKey, type TrackerState } from "../domain/creatine";
 import {
   formatQuantity as number,
   formatCalendarDay as dayLabel,
+  formatWeekQuantity,
 } from "../domain/format";
 import { Icon } from "./Icon";
 export function Week({
@@ -9,11 +10,13 @@ export function Week({
   todayKey,
   onSelect,
   kind = "creatine",
+  onKindChange,
 }: {
   tracker: TrackerState;
   todayKey: string;
   onSelect: (date: string, grams?: number) => void;
   kind?: "creatine" | "protein";
+  onKindChange?: (kind: "creatine" | "protein") => void;
 }) {
   const totals = new Map(
     (kind === "protein" ? (tracker.proteinDoses ?? []) : tracker.doses).map(
@@ -28,12 +31,33 @@ export function Week({
     <section className="week-section" aria-labelledby="week-title">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Consistency</p>
+          <p className="eyebrow">
+            {kind === "protein" ? "Recorded amounts" : "Consistency"}
+          </p>
           <h2 id="week-title">Your last seven days</h2>
         </div>
         <span className="quiet">{logged} of 7 logged</span>
       </div>
-      <div className="week-grid">
+      {onKindChange && (
+        <div
+          className="journal-tabs week-categories"
+          role="group"
+          aria-label="Weekly journal category"
+        >
+          {(["creatine", "protein"] as const).map((category) => (
+            <button
+              type="button"
+              key={category}
+              aria-pressed={kind === category}
+              aria-controls="week-days"
+              onClick={() => onKindChange(category)}
+            >
+              {category === "protein" ? "Protein" : "Creatine"}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="week-grid" id="week-days">
         {days.map((key) => {
           const grams = totals.get(key) ?? 0;
           return (
@@ -53,7 +77,7 @@ export function Week({
                 {grams > 0 && <Icon name="check" size={10} />}
               </span>
               <span className="day-amount">
-                {grams > 0 ? `${number(grams)} g` : "—"}
+                {grams > 0 ? `${formatWeekQuantity(grams)} g` : "—"}
               </span>
             </button>
           );

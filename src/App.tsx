@@ -73,6 +73,7 @@ export default function App() {
   const [logDate, setLogDate] = useState<string | null>(null);
   const [logKind, setLogKind] = useState<LogKind>("creatine");
   const [journalKind, setJournalKind] = useState<LogKind>("creatine");
+  const [weekKind, setWeekKind] = useState<LogKind>("creatine");
   const [dateChosen, setDateChosen] = useState(false);
   const [editing, setEditing] = useState<{
     dateKey: string;
@@ -134,6 +135,7 @@ export default function App() {
     previousToday.current = estimate.todayKey;
   }, [estimate.todayKey, dateChosen]);
   const proteinEnabled = tracker.profile.protein?.enabled ?? false;
+  const effectiveWeekKind = proteinEnabled ? weekKind : "creatine";
   const proteinToday =
     tracker.proteinDoses?.find((dose) => dose.dateKey === estimate.todayKey)
       ?.grams ?? 0;
@@ -751,8 +753,12 @@ export default function App() {
                 <Week
                   tracker={tracker}
                   todayKey={estimate.todayKey}
+                  kind={effectiveWeekKind}
+                  onKindChange={proteinEnabled ? setWeekKind : undefined}
                   onSelect={(date, grams) =>
-                    grams === undefined ? openLog(date) : openEdit(date, grams)
+                    grams === undefined
+                      ? openLog(date, effectiveWeekKind)
+                      : openEdit(date, grams, effectiveWeekKind)
                   }
                 />
               </div>

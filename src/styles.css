@@ -2709,3 +2709,14 @@ input::placeholder {
     min-height: 387px;
   }
 }
+
+.week-categories {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+.protein-settings .protein-goal-context {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 12px;
+  line-height: 1.8;
+}

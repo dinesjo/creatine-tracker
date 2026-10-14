@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatQuantity, formatCalendarDay } from "./format";
+import {
+  formatQuantity,
+  formatCalendarDay,
+  formatWeekQuantity,
+} from "./format";
 describe("recorded quantities", () => {
   it("keeps a tiny positive log distinct from zero without false precision", () => {
     expect(formatQuantity(0)).toBe("0");
@@ -20,4 +24,12 @@ it("labels validated calendar dates without a local time-zone shift", () => {
   ).toBe("29 February 2024");
   expect(formatCalendarDay("2026-10-14", { weekday: "short" })).toBe("Wed");
   expect(() => formatCalendarDay("2026-02-30")).toThrow(/Invalid calendar/);
+});
+
+it("marks compact weekly rounding while preserving exact smaller amounts", () => {
+  expect(formatWeekQuantity(499.999)).toBe("~500");
+  expect(formatWeekQuantity(150)).toBe("150");
+  expect(formatWeekQuantity(25.5)).toBe("25.5");
+  expect(formatWeekQuantity(0.00001)).toBe("<0.001");
+  expect(formatQuantity(499.999)).toBe("499.999");
 });
