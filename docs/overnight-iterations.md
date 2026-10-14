@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 90 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 91 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -57,3 +57,5 @@ Weekly dates remain visible after recording, and both weekly/monthly surfaces op
 Light, dark and system appearance now use shared color roles, including browser chrome and native controls. Browser checked all four primary views at 320 px in dark appearance, 390 px text contrast in both palettes, desktop anatomy, persisted dark selection and the system choice. Actual OS theme switching and physical device appearance remain untested. Protocol progress replaces the stronger buildup heading; the tissue remains independent of intake. Connective and membrane surfaces have no sarcomere bands, and opaque bundle fibers no longer display external nuclei. Week and Guide are separate components, with a bounded calendar formatter cache.
 
 Unsupported future storage versions now have a distinct notice and cannot be replaced by the recovery path. Controlled storage tests confirm that their raw content remains unchanged. Corrupt data can still be recovered after making an exact original copy.
+
+The anatomy explorer now has a direct cross-section view for both bundle and single fiber. The control uses the existing toolbar and fits at 320 px with 44 px rotation buttons. Browser inspected both cut faces and verified that manual rotation clears the preset state and reset returns to the cutaway. Rotation selects the nearest equivalent turn, verified by angle tests, so returning from several turns cannot trigger a long reset spin.

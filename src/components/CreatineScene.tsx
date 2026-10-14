@@ -16,6 +16,7 @@ import {
   interstitialCenters,
   singleFiberMyofibrils,
   peripheralNuclei,
+  nearestEquivalentAngle,
   specimenCameraDistance,
   tissueGeometry,
   tubeCenter,
@@ -38,6 +39,8 @@ const canvasRenderer: THREE.WebGLRendererParameters = {
   antialias: true,
   powerPreference: "low-power",
 };
+const cutawayRotation: [number, number, number] = [0.22, -0.48, -0.2];
+const sectionRotation: [number, number, number] = [0, -Math.PI / 2, 0];
 
 function TissueMaterial({
   color,
@@ -343,7 +346,14 @@ function Specimen({
   const target = useRef(new THREE.Euler(...rotation));
   const { gl, invalidate } = useThree();
   useEffect(() => {
-    target.current.set(...rotation);
+    target.current.set(
+      rotation[0],
+      nearestEquivalentAngle(
+        rotation[1],
+        group.current?.rotation.y ?? rotation[1],
+      ),
+      rotation[2],
+    );
     invalidate();
   }, [rotation, invalidate]);
   useEffect(() => {
@@ -493,9 +503,14 @@ export function CreatineScene({ reducedMotion }: Props) {
   // allocate extra contexts, which is costly on memory-constrained mobile GPUs.
   const [available, setAvailable] = useState(true);
   const handleFailure = useCallback(() => setAvailable(false), []);
-  const [rotation, setRotation] = useState<[number, number, number]>([
-    0.22, -0.48, -0.2,
-  ]);
+  const [rotation, setRotation] = useState(cutawayRotation);
+  const crossSection =
+    Math.abs(rotation[0]) < 0.001 &&
+    Math.abs(
+      nearestEquivalentAngle(rotation[1], sectionRotation[1]) -
+        sectionRotation[1],
+    ) < 0.001 &&
+    Math.abs(rotation[2]) < 0.001;
   const fallback = <Fallback view={view} />;
   return (
     <div className="muscle-explorer">
@@ -521,9 +536,13 @@ export function CreatineScene({ reducedMotion }: Props) {
         aria-label={
           !available
             ? "Static muscle illustration; interactive 3D is unavailable."
-            : view === "bundle"
-              ? "Schematic 3D cutaway of a muscle fascicle: packed fibers, surrounding connective tissue, and capillaries."
-              : "Schematic 3D cutaway of one muscle fiber: parallel striated myofibrils, peripheral nuclei, and a surrounding membrane."
+            : crossSection
+              ? view === "bundle"
+                ? "Schematic 3D cross-section of a muscle fascicle: packed fibers with myofibrils at the cut ends, surrounded by a partial connective sheath."
+                : "Schematic 3D cross-section of one muscle fiber: parallel myofibrils at the cut ends inside a partial cell membrane."
+              : view === "bundle"
+                ? "Schematic 3D cutaway of a muscle fascicle: packed fibers, surrounding connective tissue, and capillaries."
+                : "Schematic 3D cutaway of one muscle fiber: parallel striated myofibrils, peripheral nuclei, and a surrounding membrane."
         }
       >
         {available ? (
@@ -566,11 +585,17 @@ export function CreatineScene({ reducedMotion }: Props) {
         )}
       </div>
       <div className="anatomy-controls">
-        <span>
-          {view === "bundle"
-            ? "Connective tissue · muscle fibers"
-            : "Membrane · myofibrils · nuclei"}
-        </span>
+        <button
+          type="button"
+          className="section-view"
+          aria-pressed={crossSection}
+          onClick={() =>
+            setRotation(crossSection ? cutawayRotation : sectionRotation)
+          }
+          disabled={!available}
+        >
+          Cross-section
+        </button>
         <div>
           <button
             type="button"
@@ -584,7 +609,7 @@ export function CreatineScene({ reducedMotion }: Props) {
           <button
             type="button"
             className="icon-button"
-            onClick={() => setRotation([0.22, -0.48, -0.2])}
+            onClick={() => setRotation(cutawayRotation)}
             aria-label="Reset model view"
             disabled={!available}
           >

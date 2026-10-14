@@ -161,6 +161,15 @@ export function peripheralNuclei(): [number, number, number][] {
   });
 }
 
+/** Choose the same orientation on the nearest turn, avoiding a long reset spin. */
+export function nearestEquivalentAngle(
+  angle: number,
+  reference: number,
+): number {
+  const turn = Math.PI * 2;
+  return angle + Math.round((reference - angle) / turn) * turn;
+}
+
 /** Fit a cylindrical specimen envelope, including perspective depth, at any rotation. */
 export function specimenCameraDistance(
   rotation: [number, number, number],

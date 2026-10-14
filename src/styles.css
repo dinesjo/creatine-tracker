@@ -1464,9 +1464,22 @@ h2 {
   gap: 8px;
   padding: 0 8px;
 }
-.anatomy-controls > span {
-  font-size: 9px;
+.section-view {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 12px;
   color: var(--muted);
+  white-space: nowrap;
+}
+.section-view:hover {
+  background: var(--soft-hover);
+}
+.section-view[aria-pressed="true"] {
+  color: var(--green);
+  background: var(--selected);
+  border-color: var(--line);
 }
 .anatomy-controls > div {
   display: flex;
@@ -1495,9 +1508,6 @@ h2 {
   }
   .anatomy-controls {
     padding: 0;
-  }
-  .anatomy-controls > span {
-    font-size: 8px;
   }
   .anatomy-controls .icon-button {
     width: 30px;
@@ -1544,10 +1554,6 @@ h2 {
 .anatomy-tabs button {
   font-size: 12px;
   min-height: 44px;
-}
-.anatomy-controls > span {
-  font-size: 10px;
-  line-height: 1.6;
 }
 .anatomy-controls .icon-button {
   width: 44px;
@@ -1681,12 +1687,8 @@ h2 {
   .scene-slot {
     height: 300px;
   }
-  .anatomy-controls > span {
-    font-size: 10px;
-    max-width: 160px;
-  }
   .anatomy-controls .icon-button {
-    width: 42px;
+    width: 44px;
     height: 44px;
   }
 }

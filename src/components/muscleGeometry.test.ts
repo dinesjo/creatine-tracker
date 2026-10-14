@@ -9,8 +9,23 @@ import {
   peripheralNuclei,
   tubeCenter,
   specimenCameraDistance,
+  nearestEquivalentAngle,
 } from "./muscleGeometry";
 describe("procedural muscle geometry", () => {
+  it("returns to presets on the nearest equivalent turn", () => {
+    const turn = 2 * Math.PI;
+    expect(nearestEquivalentAngle(-0.48, turn + 0.2)).toBeCloseTo(turn - 0.48);
+    expect(nearestEquivalentAngle(-Math.PI / 2, -3 * turn)).toBeCloseTo(
+      -3 * turn - Math.PI / 2,
+    );
+    expect(nearestEquivalentAngle(0.1, turn - 0.1)).toBeCloseTo(turn + 0.1);
+    for (const reference of [-20, -3, 0, 4, 20]) {
+      const next = nearestEquivalentAngle(-Math.PI / 2, reference);
+      expect(Math.abs(next - reference)).toBeLessThanOrEqual(Math.PI);
+      expect(Math.sin(next)).toBeCloseTo(-1);
+      expect(Math.cos(next)).toBeCloseTo(0);
+    }
+  });
   it("packs separate fibers without intersections along their shared curvature", () => {
     const fibers = bundleFibers();
     expect(fibers).toHaveLength(37);
