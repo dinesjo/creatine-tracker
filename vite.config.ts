@@ -33,6 +33,8 @@ for (const path of [
     .update("\0");
 }
 const appCacheId = `core-${content.digest("hex").slice(0, 16)}`;
+// The worker and its imported helper must always belong to the same release.
+const maintenanceAsset = `assets/core-worker-maintenance-${appCacheId.slice(5)}.js`;
 
 export default defineConfig({
   plugins: [
@@ -42,7 +44,7 @@ export default defineConfig({
       generateBundle() {
         this.emitFile({
           type: "asset",
-          fileName: "core-worker-maintenance.js",
+          fileName: maintenanceAsset,
           source: readFileSync("scripts/worker-maintenance.js", "utf8").replace(
             "__CORE_CACHE_ID__",
             appCacheId,
@@ -94,7 +96,7 @@ export default defineConfig({
         // Explicit Update sends SKIP_WAITING; claiming triggers the guarded reload.
         clientsClaim: true,
         cacheId: appCacheId,
-        importScripts: ["core-worker-maintenance.js"],
+        importScripts: [maintenanceAsset],
         globPatterns: ["**/*.{js,css,html,png,svg,woff2,txt}"],
         navigateFallbackDenylist: [/^\/healthz$/, /^\/assets\//, /^\/api\//],
         cleanupOutdatedCaches: false,
