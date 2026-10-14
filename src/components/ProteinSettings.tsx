@@ -30,7 +30,7 @@ export function ProteinSettings({
     setGoal(String(savedGoal));
     setError("");
     setExternalChange(false);
-    document.getElementById("protein-goal")?.focus({ preventScroll: true });
+    document.getElementById("protein-goal")?.focus();
   }
   useEffect(() => {
     const incoming = String(savedGoal);

@@ -114,7 +114,7 @@ export function ProfileForm({
     setError(null);
     setSaveError("");
     setExternalChange(false);
-    document.getElementById("target")?.focus({ preventScroll: true });
+    document.getElementById("target")?.focus();
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
