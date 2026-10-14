@@ -2674,3 +2674,38 @@ input::placeholder {
   max-width: 100%;
   width: 420px;
 }
+
+/* Put the editable routine history beside the daily controls on larger screens. */
+.daily-stack {
+  position: static;
+}
+.daily-stack .week-section {
+  margin: 6px 0 0;
+}
+.daily-stack .week-grid {
+  gap: 2px;
+  margin-top: 16px;
+}
+.daily-stack .week-day {
+  padding: 10px 2px;
+}
+.daily-stack .week-caption {
+  text-align: left;
+}
+.scene-preview {
+  min-height: 457px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 700px) {
+  .daily-stack .week-section {
+    margin: 12px 0 8px;
+  }
+  .daily-stack .week-grid {
+    gap: 0;
+  }
+  .scene-preview {
+    min-height: 387px;
+  }
+}

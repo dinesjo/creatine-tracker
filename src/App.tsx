@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useMemo,
   useRef,
   useState,
@@ -25,7 +23,7 @@ import { mergeBackup, createBackup, downloadText } from "./storage/backup";
 import { useNavigation, type View } from "./hooks/useNavigation";
 import { usePwa } from "./hooks/usePwa";
 import { InstallCard } from "./components/InstallCard";
-import { SceneBoundary } from "./components/SceneBoundary";
+import { AnatomyPreview } from "./components/AnatomyPreview";
 import { logProteinG } from "./domain/protein";
 import {
   editJournalTotal,
@@ -44,11 +42,6 @@ import { Guide } from "./components/Guide";
 import { formatQuantity, formatCalendarDay as dayLabel } from "./domain/format";
 import { ProteinSettings } from "./components/ProteinSettings";
 type LogKind = JournalKind;
-const CreatineScene = lazy(() =>
-  import("./components/CreatineScene").then((module) => ({
-    default: module.CreatineScene,
-  })),
-);
 const navigation = [
   { id: "today", name: "Today" },
   { id: "history", name: "Journal" },
@@ -755,6 +748,13 @@ export default function App() {
                     onLog={() => openLog(estimate.todayKey, "protein")}
                   />
                 )}
+                <Week
+                  tracker={tracker}
+                  todayKey={estimate.todayKey}
+                  onSelect={(date, grams) =>
+                    grams === undefined ? openLog(date) : openEdit(date, grams)
+                  }
+                />
               </div>
               <section className="anatomy-card" aria-labelledby="anatomy-title">
                 <div className="anatomy-heading">
@@ -770,20 +770,7 @@ export default function App() {
                     <Icon name="guide" />
                   </button>
                 </div>
-                <div className="scene-slot">
-                  <SceneBoundary>
-                    <Suspense
-                      fallback={
-                        <div className="model-loading">
-                          <CoreMark />
-                          <span>Preparing your muscle view</span>
-                        </div>
-                      }
-                    >
-                      <CreatineScene reducedMotion={reducedMotion} />
-                    </Suspense>
-                  </SceneBoundary>
-                </div>
+                <AnatomyPreview reducedMotion={reducedMotion} />
                 <div className="anatomy-caption">
                   <span>Schematic anatomy · not to scale</span>
                   <span>Drag to explore</span>
@@ -828,13 +815,7 @@ export default function App() {
                 </p>
               </section>
             </div>
-            <Week
-              tracker={tracker}
-              todayKey={estimate.todayKey}
-              onSelect={(date, grams) =>
-                grams === undefined ? openLog(date) : openEdit(date, grams)
-              }
-            />
+
             <button className="guide-teaser" onClick={() => navigate("guide")}>
               <div className="teaser-icon">
                 <Icon name="guide" size={24} />
