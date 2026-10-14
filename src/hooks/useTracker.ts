@@ -103,10 +103,7 @@ export function useTracker() {
             publish({
               ...current.current,
               blocked: true,
-              status:
-                latest.status === "initial" || latest.status === "unavailable"
-                  ? "memory-only"
-                  : "recovery-needed",
+              status: statusForLoad(latest),
             });
           }
         }).catch(() =>

@@ -38,6 +38,7 @@ export function DataTools({
     onDirtyChange(reading || incoming !== null);
   }, [reading, incoming, onDirtyChange]);
   function exportJson() {
+    setError("");
     try {
       downloadText(createBackup(tracker), `core-backup-${todayKey}.json`);
       notify("Backup download started. Keep it somewhere safe.");
@@ -120,12 +121,21 @@ export function DataTools({
           className="text-button"
           type="button"
           onClick={() => {
-            downloadText(
-              exportDoseCsv(tracker),
-              `core-journal-${todayKey}.csv`,
-              "text/csv",
-            );
-            notify("CSV download started.");
+            setError("");
+            try {
+              downloadText(
+                exportDoseCsv(tracker),
+                `core-journal-${todayKey}.csv`,
+                "text/csv",
+              );
+              notify("CSV download started.");
+            } catch (reason) {
+              setError(
+                reason instanceof Error
+                  ? reason.message
+                  : "Could not export your journal.",
+              );
+            }
           }}
         >
           Export journal as CSV

@@ -99,3 +99,14 @@ describe("nutrition backup compatibility", () => {
     );
   });
 });
+
+it("exports the journal schema without unrelated transient properties", () => {
+  const state = {
+    ...initial,
+    transient: "temporary debug context",
+    profile: { ...initial.profile, otherContext: "not part of the profile" },
+  };
+  const exported = JSON.parse(createBackup(state));
+  expect(exported.state).toEqual(initial);
+  expect(state.transient).toBe("temporary debug context");
+});

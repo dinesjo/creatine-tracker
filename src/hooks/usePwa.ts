@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRegisterSW } from "virtual:pwa-register/react";
+import { withDeadline } from "../browser/requestDeadline";
 interface InstallPrompt extends Event {
   prompt: () => Promise<{ outcome: "accepted" | "dismissed" }>;
 }
@@ -24,9 +25,14 @@ export function usePwa({ canReload }: { canReload: boolean }) {
   const [reloadRequired, setReloadRequired] = useState(false);
   const [postponed, setPostponed] = useState(false);
   const requestedReload = useRef(false);
+  const reloading = useRef(false);
+  const previousController = useRef(
+    serviceWorkerContainer()?.controller ?? null,
+  );
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState("");
+  const [installError, setInstallError] = useState("");
   const registration = useRef<ServiceWorkerRegistration | null>(null);
   const lastCheck = useRef(0),
     checking = useRef(false);
@@ -50,13 +56,28 @@ export function usePwa({ canReload }: { canReload: boolean }) {
     lastCheck.current = Date.now();
     if (manual) setCheckStatus("checking");
     try {
-      await registration.current.update();
+      await withDeadline(
+        registration.current.update(),
+        15_000,
+        "Update check timed out.",
+      );
       if (manual) setCheckStatus("checked");
     } catch {
       if (manual) setCheckStatus("failed");
     } finally {
       checking.current = false;
     }
+  }
+  function readyToReload() {
+    if (reloading.current) return;
+    if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    setUpdating(false);
+    const requested = requestedReload.current;
+    requestedReload.current = false;
+    if (requested && reloadAllowed.current) {
+      reloading.current = true;
+      window.location.reload();
+    } else setReloadRequired(true);
   }
 
   const {
@@ -70,17 +91,7 @@ export function usePwa({ canReload }: { canReload: boolean }) {
       setRegistrationReady(Boolean(currentRegistration));
     },
     onRegisterError: () => setFailed(true),
-    onNeedReload: () => {
-      // Updating in one tab must never discard another tab's unfinished draft.
-      if (reloadTimer.current) clearTimeout(reloadTimer.current);
-      setUpdating(false);
-      if (requestedReload.current && reloadAllowed.current)
-        window.location.reload();
-      else {
-        requestedReload.current = false;
-        setReloadRequired(true);
-      }
-    },
+    onNeedReload: readyToReload,
   });
   const [controlled, setControlled] = useState(() =>
     Boolean(serviceWorkerContainer()?.controller),
@@ -101,8 +112,16 @@ export function usePwa({ canReload }: { canReload: boolean }) {
     const resume = () => {
       void checkForUpdates();
     };
-    const control = () =>
-      setControlled(Boolean(serviceWorkerContainer()?.controller));
+    const control = () => {
+      const next = serviceWorkerContainer()?.controller ?? null;
+      const previous = previousController.current;
+      previousController.current = next;
+      setControlled(Boolean(next));
+      // Workbox's initial isUpdate flag stays false on a first-ever visit.
+      // Native controller changes also cover updates later in that same page.
+      if (next && (requestedReload.current || (previous && previous !== next)))
+        readyToReload();
+    };
     const serviceWorker = serviceWorkerContainer();
     window.addEventListener("beforeinstallprompt", prompt);
     window.addEventListener("appinstalled", installed);
@@ -124,14 +143,23 @@ export function usePwa({ canReload }: { canReload: boolean }) {
   }, []);
   async function install() {
     if (!installPrompt) return;
-    await installPrompt.prompt();
-    setInstallPrompt(null);
+    setInstallError("");
+    try {
+      await installPrompt.prompt();
+    } catch {
+      setInstallError(
+        "Couldn’t open installation. Use your browser’s Install app or Add to Home Screen action.",
+      );
+    } finally {
+      setInstallPrompt(null);
+    }
   }
   return {
     canCheck: registrationReady,
     checkStatus,
     check: () => checkForUpdates(true),
     canInstall: Boolean(installPrompt),
+    installError,
     install,
     standalone,
     offline,

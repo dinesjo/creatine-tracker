@@ -23,7 +23,7 @@ export function createBackup(state: TrackerState, now = new Date()): string {
       format: "creatine-core-backup",
       version: 2,
       exportedAt: now.toISOString(),
-      state,
+      state: cloneTrackerState(state),
     } satisfies TrackerBackup,
     null,
     2,
@@ -133,9 +133,15 @@ export function downloadText(
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Revoking immediately can cancel the download in Safari.
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  let started = false;
+  try {
+    document.body.append(link);
+    link.click();
+    started = true;
+  } finally {
+    link.remove();
+    // Revoking immediately can cancel a started download in Safari.
+    if (started) window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    else URL.revokeObjectURL(url);
+  }
 }

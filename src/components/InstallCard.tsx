@@ -44,6 +44,11 @@ export function InstallCard({
             </p>
           ))}
 
+        {pwa.installError && (
+          <p className="form-error" role="alert">
+            {pwa.installError}
+          </p>
+        )}
         {pwa.canCheck && (
           <>
             <button
@@ -59,7 +64,7 @@ export function InstallCard({
             </button>
             {pwa.checkStatus === "checked" && (
               <p className="install-help" role="status">
-                Checked just now. New versions appear above when ready.
+                Update check complete. New versions appear above when ready.
               </p>
             )}
             {pwa.checkStatus === "failed" && (

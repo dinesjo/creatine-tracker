@@ -92,6 +92,9 @@ export default function App() {
     "amount" | "date" | "entry" | null
   >(null);
   const [message, setMessage] = useState("");
+  const [toastTone, setToastTone] = useState<"info" | "success" | "error">(
+    "info",
+  );
   const [profileDirty, setProfileDirty] = useState(false);
   const [backupDirty, setBackupDirty] = useState(false);
   const [proteinDirty, setProteinDirty] = useState(false);
@@ -156,8 +159,13 @@ export default function App() {
     setProteinDirty(false);
     setBackupDirty(false);
   }, [view]);
-  function notify(text: string) {
+  function notify(
+    text: string,
+    options: { tone?: "info" | "success" | "error"; keepUndo?: boolean } = {},
+  ) {
     setMessage(text);
+    setToastTone(options.tone ?? "info");
+    if (!options.keepUndo) setUndo(null);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     const expire = () => {
       if (toastRef.current?.contains(document.activeElement)) {
@@ -271,6 +279,7 @@ export default function App() {
         editing && editing.dateKey !== date
           ? `${number(grams)} g${kind === "protein" ? " protein" : ""} total moved to ${formatDateKey(date, "en-GB")}.`
           : `${number(grams)} g${kind === "protein" ? " protein" : ""} ${editing ? "total saved" : "logged"} ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
+        { tone: "success", keepUndo: true },
       );
       setEditing(null);
       return true;
@@ -310,6 +319,7 @@ export default function App() {
         removedEntry
           ? "Entry removed. You can undo this."
           : "That entry has already been removed.",
+        { tone: removedEntry ? "success" : "info", keepUndo: removedEntry },
       );
       return removedEntry;
     } catch (reason) {
@@ -317,6 +327,7 @@ export default function App() {
         reason instanceof Error
           ? reason.message
           : "Could not remove this entry.",
+        { tone: "error" },
       );
       return false;
     }
@@ -336,6 +347,7 @@ export default function App() {
         reason instanceof Error
           ? reason.message
           : "Could not undo this change.",
+        { tone: "error", keepUndo: true },
       );
       return;
     }
@@ -344,6 +356,7 @@ export default function App() {
       restored
         ? "Change undone."
         : "That entry has since changed. Review it in your journal.",
+      { tone: restored ? "success" : "info" },
     );
     requestAnimationFrame(() => {
       if (
@@ -459,7 +472,7 @@ export default function App() {
             <div>
               <strong>
                 {pwa.reloadRequired
-                  ? "A new version is ready to reload."
+                  ? "Reload to use the new version."
                   : "A new version of Core is available."}
               </strong>
               <p>
@@ -486,7 +499,11 @@ export default function App() {
               }
               onClick={() => void pwa.update()}
             >
-              {pwa.updating ? "Updating…" : "Update app"}
+              {pwa.updating
+                ? "Updating…"
+                : pwa.reloadRequired
+                  ? "Reload app"
+                  : "Update app"}
             </button>
             {pwa.updateError && (
               <p className="form-error" role="alert">
@@ -893,7 +910,7 @@ export default function App() {
                           timezone: profile.timezone,
                         },
                       }));
-                      notify("Preferences updated.");
+                      notify("Preferences updated.", { tone: "success" });
                     }}
                   />
                 </section>
@@ -925,7 +942,7 @@ export default function App() {
                       ...state,
                       profile: { ...state.profile, protein },
                     }));
-                    notify("Protein preferences updated.");
+                    notify("Protein preferences updated.", { tone: "success" });
                   }}
                 />
                 <AppearanceSettings
@@ -1004,8 +1021,8 @@ export default function App() {
       {message && (
         <div
           ref={toastRef}
-          className="toast"
-          role="status"
+          className={`toast ${toastTone === "error" ? "is-error" : ""}`}
+          role={toastTone === "error" ? "alert" : "status"}
           onFocusCapture={(event) => {
             if (
               !event.currentTarget.contains(event.relatedTarget) &&
@@ -1015,7 +1032,9 @@ export default function App() {
               toastReturnFocus.current = event.relatedTarget;
           }}
         >
-          <Icon name="check" size={18} />
+          {toastTone !== "info" && (
+            <Icon name={toastTone === "error" ? "alert" : "check"} size={18} />
+          )}
           <span>{message}</span>
           {undo && (
             <button

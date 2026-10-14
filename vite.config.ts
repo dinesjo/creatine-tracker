@@ -1,10 +1,55 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
+// Stable across identical builds; each changed app release gets its own precache.
+function sourceFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name.startsWith(".") || entry.name.includes(".test.")) return [];
+    const path = join(directory, entry.name);
+    return entry.isDirectory()
+      ? sourceFiles(path)
+      : entry.isFile()
+        ? [path]
+        : [];
+  });
+}
+const content = createHash("sha256");
+for (const path of [
+  "index.html",
+  "package-lock.json",
+  "vite.config.ts",
+  "scripts/worker-maintenance.js",
+  ...sourceFiles("src"),
+  ...sourceFiles("public"),
+].sort()) {
+  content
+    .update(path.replaceAll("\\", "/"))
+    .update("\0")
+    .update(readFileSync(path))
+    .update("\0");
+}
+const appCacheId = `core-${content.digest("hex").slice(0, 16)}`;
+
 export default defineConfig({
   plugins: [
     react(),
+    {
+      name: "core-worker-maintenance",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "core-worker-maintenance.js",
+          source: readFileSync("scripts/worker-maintenance.js", "utf8").replace(
+            "__CORE_CACHE_ID__",
+            appCacheId,
+          ),
+        });
+      },
+    },
     VitePWA({
       registerType: "prompt",
       includeAssets: ["favicon.svg", "apple-touch-icon.png"],
@@ -46,9 +91,39 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Explicit Update sends SKIP_WAITING; claiming triggers the guarded reload.
+        clientsClaim: true,
+        cacheId: appCacheId,
+        importScripts: ["core-worker-maintenance.js"],
         globPatterns: ["**/*.{js,css,html,png,svg,woff2,txt}"],
         navigateFallbackDenylist: [/^\/healthz$/, /^\/assets\//, /^\/api\//],
-        cleanupOutdatedCaches: true,
+        cleanupOutdatedCaches: false,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin &&
+              url.pathname.startsWith(
+                new URL(
+                  (self as unknown as ServiceWorkerGlobalScope).registration
+                    .scope,
+                ).pathname + "assets/",
+              ) &&
+              /-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/.test(url.pathname),
+            // Retained hashed assets need no runtime metadata or extra cache copy.
+            handler: async ({ request }) => {
+              try {
+                // Exact hashed asset URLs are immutable, including older release caches.
+                const response = await caches.match(request.url, {
+                  ignoreVary: true,
+                });
+                if (response) return response;
+              } catch {
+                // Continue online when cache storage cannot be read.
+              }
+              return fetch(request);
+            },
+          },
+        ],
       },
     }),
   ],

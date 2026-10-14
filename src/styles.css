@@ -2514,3 +2514,10 @@ input::placeholder {
 .modal .form-error {
   scroll-margin-bottom: 120px;
 }
+
+.toast.is-error {
+  background: var(--error);
+}
+.toast.is-error button {
+  color: var(--on-action);
+}
