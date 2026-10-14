@@ -24,6 +24,14 @@ export function ProteinSettings({
   const goalIsValid = Number.isFinite(target) && target >= 20 && target <= 500;
   const previousGoal = useRef(String(savedGoal));
   const [externalChange, setExternalChange] = useState(false);
+  const dirty = enabled && goal !== String(savedGoal);
+  function discard() {
+    previousGoal.current = String(savedGoal);
+    setGoal(String(savedGoal));
+    setError("");
+    setExternalChange(false);
+    document.getElementById("protein-goal")?.focus({ preventScroll: true });
+  }
   useEffect(() => {
     const incoming = String(savedGoal);
     if (incoming === previousGoal.current) {
@@ -113,11 +121,7 @@ export function ProteinSettings({
                 type="button"
                 className="text-button"
                 disabled={saving}
-                onClick={() => {
-                  setGoal(String(savedGoal));
-                  setError("");
-                  setExternalChange(false);
-                }}
+                onClick={discard}
               >
                 Load saved goal <Icon name="arrow" size={15} />
               </button>
@@ -168,10 +172,32 @@ export function ProteinSettings({
               {error}
             </p>
           )}
-          <button className="button secondary" type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save protein goal"}
-            <Icon name="check" size={16} />
-          </button>
+          <div className="settings-actions">
+            <button
+              className="button secondary"
+              type="submit"
+              disabled={saving}
+            >
+              {saving ? "Saving…" : "Save protein goal"}
+              <Icon name="check" size={16} />
+            </button>
+            {dirty && (
+              <button
+                type="button"
+                className="text-button"
+                disabled={saving}
+                onClick={discard}
+              >
+                Discard protein changes
+              </button>
+            )}
+          </div>
+          {dirty && (
+            <p className="draft-help">
+              Your draft stays here as you move between pages. Save to keep it
+              after closing the app.
+            </p>
+          )}
         </form>
       )}
       <p className="protein-setting-note">

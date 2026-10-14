@@ -90,6 +90,7 @@ export default function App() {
     "info",
   );
   const [profileDirty, setProfileDirty] = useState(false);
+  const [settingsVisited, setSettingsVisited] = useState(view === "settings");
   const [backupDirty, setBackupDirty] = useState(false);
   const [calendarDirty, setCalendarDirty] = useState(false);
   const [proteinDirty, setProteinDirty] = useState(false);
@@ -152,9 +153,8 @@ export default function App() {
     setLogDate(null);
     setEditing(null);
     setError("");
-    setProfileDirty(false);
-    setProteinDirty(false);
     setBackupDirty(false);
+    if (view === "settings") setSettingsVisited(true);
   }, [view]);
   function notify(
     text: string,
@@ -457,6 +457,17 @@ export default function App() {
         </button>
       </header>
       <main id="main" ref={mainRef} tabIndex={-1}>
+        {view !== "settings" && (profileDirty || proteinDirty) && (
+          <div className="preferences-notice" role="status">
+            <p>Your unsaved preferences are waiting in Settings.</p>
+            <button
+              className="text-button"
+              onClick={() => navigate("settings")}
+            >
+              Review changes <Icon name="arrow" size={15} />
+            </button>
+          </div>
+        )}
         {pwa.offline && (
           <p className="offline-notice" role="status">
             {storageStatus === "saved"
@@ -881,8 +892,8 @@ export default function App() {
           </>
         )}
         {view === "guide" && <Guide tracker={tracker} />}
-        {view === "settings" && (
-          <>
+        {(view === "settings" || settingsVisited) && (
+          <div className="settings-view" hidden={view !== "settings"}>
             <div className="settings-layout">
               <div className="settings-main">
                 <section className="paper settings-card">
@@ -941,27 +952,29 @@ export default function App() {
                   value={appearance.appearance}
                   onChange={appearance.select}
                 />
-                <DataTools
-                  tracker={tracker}
-                  todayKey={estimate.todayKey}
-                  notify={notify}
-                  saving={saving}
-                  onDirtyChange={setBackupDirty}
-                  onImport={async (incoming, mode) => {
-                    await update((state) => {
-                      const next =
-                        mode === "merge"
-                          ? mergeBackup(state, incoming)
-                          : incoming;
-                      downloadText(
-                        createBackup(state),
-                        `core-before-import-${estimate.todayKey}.json`,
-                      );
-                      return next;
-                    });
-                    setUndo(null);
-                  }}
-                />
+                {view === "settings" && (
+                  <DataTools
+                    tracker={tracker}
+                    todayKey={estimate.todayKey}
+                    notify={notify}
+                    saving={saving}
+                    onDirtyChange={setBackupDirty}
+                    onImport={async (incoming, mode) => {
+                      await update((state) => {
+                        const next =
+                          mode === "merge"
+                            ? mergeBackup(state, incoming)
+                            : incoming;
+                        downloadText(
+                          createBackup(state),
+                          `core-before-import-${estimate.todayKey}.json`,
+                        );
+                        return next;
+                      });
+                      setUndo(null);
+                    }}
+                  />
+                )}
                 {import.meta.env.PROD && (
                   <InstallCard
                     pwa={pwa}
@@ -985,7 +998,7 @@ export default function App() {
                 </span>
               </aside>
             </div>
-          </>
+          </div>
         )}
         <footer className="app-footer">
           <span>Creatine Core</span>

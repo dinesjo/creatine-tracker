@@ -902,8 +902,40 @@ h2 {
   margin-top: 12px;
   font-size: 12px;
 }
-.settings-form > .button {
+.settings-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.settings-form > .settings-actions {
   margin-top: 24px;
+}
+.draft-help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 12px;
+}
+.settings-view[hidden] {
+  display: none;
+}
+.preferences-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 24px;
+  padding: 12px 18px;
+  background: var(--notice-soft);
+  border: 1px solid var(--notice-line);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.preferences-notice .text-button {
+  min-height: 44px;
 }
 .privacy-card {
   padding: 28px;

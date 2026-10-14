@@ -39,6 +39,7 @@ export function ProfileForm({
   const [externalChange, setExternalChange] = useState(false);
   const same = (a: typeof savedValues, b: typeof savedValues) =>
     (Object.keys(a) as ProfileField[]).every((key) => a[key] === b[key]);
+  const dirty = !same(values, savedValues);
   const [error, setError] = useState<{
     field: ProfileField;
     message: string;
@@ -107,6 +108,14 @@ export function ProfileForm({
   function described(field: ProfileField) {
     return `${field}-help${error?.field === field ? " profile-form-error" : ""}`;
   }
+  function discard() {
+    baseline.current = savedValues;
+    setValues(savedValues);
+    setError(null);
+    setSaveError("");
+    setExternalChange(false);
+    document.getElementById("target")?.focus({ preventScroll: true });
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -161,11 +170,7 @@ export function ProfileForm({
             type="button"
             className="text-button"
             disabled={saving}
-            onClick={() => {
-              setValues(savedValues);
-              setError(null);
-              setExternalChange(false);
-            }}
+            onClick={discard}
           >
             Load saved routine <Icon name="arrow" size={15} />
           </button>
@@ -288,10 +293,28 @@ export function ProfileForm({
           {saveError}
         </p>
       )}
-      <button type="submit" className="button primary" disabled={saving}>
-        {saving ? "Saving…" : "Save changes"}
-        <Icon name="check" size={18} />
-      </button>
+      <div className="settings-actions">
+        <button type="submit" className="button primary" disabled={saving}>
+          {saving ? "Saving…" : "Save changes"}
+          <Icon name="check" size={18} />
+        </button>
+        {dirty && (
+          <button
+            type="button"
+            className="text-button"
+            disabled={saving}
+            onClick={discard}
+          >
+            Discard routine changes
+          </button>
+        )}
+      </div>
+      {dirty && (
+        <p className="draft-help">
+          Your draft stays here as you move between pages. Save to keep it after
+          closing the app.
+        </p>
+      )}
     </form>
   );
 }

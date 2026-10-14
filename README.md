@@ -125,7 +125,7 @@ The guide links NIH athlete protein guidance and shows its population range for 
 
 Core is an installable PWA. After a successful online visit, its app assets, including the 3D module, are cached for offline use. Logging still uses browser-local storage. Use your browser's Install App or Add to Home Screen action; Settings shows whether offline preparation succeeded.
 
-App updates require an explicit action. The Update button is disabled while a profile or dose draft is open, and an update in another tab does not automatically reload a draft. Browser storage is kept across app updates. Offline availability requires HTTPS or a localhost origin, and can be affected by browser cache eviction or private-browsing restrictions.
+App updates require an explicit action. The Update button is disabled while a profile or dose draft is open, and an update in another tab does not automatically reload a draft. Routine and protein preference drafts stay in Settings while you move between pages, with explicit save/discard controls and a return link from other pages. Unsaved drafts are held only while the app remains open. Browser storage is kept across app updates. Offline availability requires HTTPS or a localhost origin, and can be affected by browser cache eviction or private-browsing restrictions.
 
 The committed icon exports use the same source mark as the app header, in `src/assets/core-mark.json`. Regenerate them with `python3 scripts/generate_icons.py` (requires Pillow). Separate regular and maskable PNGs are provided; the exporter validates the maskable mark's safe area. Python is not required to build or run the app.
 
