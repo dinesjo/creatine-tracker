@@ -624,12 +624,13 @@ h2 {
   color: var(--on-action) !important;
 }
 .modal {
+  --dialog-inset: 28px;
   border: 1px solid var(--line);
   border-radius: 24px;
   width: 420px;
   max-width: calc(100% - 32px);
   max-height: calc(100dvh - 40px);
-  padding: 28px;
+  padding: var(--dialog-inset);
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 24px 100px #14271c25;
@@ -1321,7 +1322,7 @@ h2 {
     font-size: 11px;
   }
   .modal {
-    padding: 24px;
+    --dialog-inset: 24px;
     border-radius: 22px;
   }
   .settings-layout,
@@ -2473,4 +2474,43 @@ h2 {
 input::placeholder {
   color: var(--muted);
   opacity: 1;
+}
+
+.date-move-notice {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--notice-soft);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.modal-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--dialog-inset));
+  margin: 16px calc(-1 * var(--dialog-inset)) calc(-1 * var(--dialog-inset));
+  padding: 12px var(--dialog-inset) var(--dialog-inset);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.modal-actions > .button {
+  width: 100%;
+}
+.modal:has(.modal-actions) {
+  scroll-padding-bottom: 120px;
+}
+.modal:has(.modal-actions) input {
+  scroll-margin-bottom: 120px;
+}
+
+.amount-input:has(input[aria-invalid="true"]),
+.date-input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+.modal .field-error {
+  margin-bottom: 16px;
+}
+.modal .form-error {
+  scroll-margin-bottom: 120px;
 }

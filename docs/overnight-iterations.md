@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 91 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 102 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -61,3 +61,5 @@ Unsupported future storage versions now have a distinct notice and cannot be rep
 The anatomy explorer now has a direct cross-section view for both bundle and single fiber. The control uses the existing toolbar and fits at 320 px with 44 px rotation buttons. Browser inspected both cut faces and verified that manual rotation clears the preset state and reset returns to the cutaway. Rotation selects the nearest equivalent turn, verified by angle tests, so returning from several turns cannot trigger a long reset spin.
 
 The journal list is now a dedicated component. Removing a focused record moves focus to the next record, or Add entry when empty. Loading the final page focuses the first revealed record. Undo focuses the remaining notification control; dismissal restores the previous control, and focused notifications do not expire. Browser created 31 disposable production records through the normal log form, verified the 30-row boundary, final-page focus, removal and undo, and observed the focused notification beyond its 12-second timeout. A 499.999 g protein total also fit at 320 px and was undone. Future-dated list rows explicitly say Future date.
+
+Daily total editing now permits date corrections, including correcting retained future records. The form explicitly previews a combination with any existing destination total. The source and destination are checked against saved values in the same mutation, and undo restores both only if neither result has changed. Domain tests cover creatine and protein independence, caps, concurrent edits, future corrections and full-capacity journals. Browser verified moves to recorded and empty dates, two-date undo, protein correction and rejected over-limit merges. A sticky action footer keeps Save visible at 320 x 740 and 320 x 500. Field errors sit beside their controls, while transaction errors receive focus above the footer. Short-viewport checks do not replace a real software-keyboard test.

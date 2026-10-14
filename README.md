@@ -8,7 +8,7 @@ The interactive fascicle shows schematic muscle anatomy independently of intake.
 
 - Logs gram-only doses against local calendar dates, including backdated entries.
 - Provides a mobile daily routine, monthly journal, evidence guide, and preferences.
-- Supports calendar backdating, editing, and keyboard navigation without treating unrecorded dates as measured intake.
+- Supports calendar backdating, amount and date corrections, and keyboard navigation without treating unrecorded dates as measured intake. Moving a record explicitly combines it with any existing destination total; undo restores both dates together when neither has changed.
 - Shows an interactive muscle bundle and single-fiber cutaway with procedural striations, connective tissue, myofibrils, and peripheral nuclei.
 - Supports quick logging, custom amounts, backdating, and reversible log changes.
 - Previews the modeled effect before saving a dose.

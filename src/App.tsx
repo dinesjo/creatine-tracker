@@ -13,7 +13,7 @@ import {
   isDateKey,
   logDoseG,
   reconcileDoseDateAfterRollover,
-  replaceDoseG,
+  toDateKey,
 } from "./domain/creatine";
 import { useTracker } from "./hooks/useTracker";
 import { useLiveNow, useReducedMotion } from "./hooks/usePreferences";
@@ -27,6 +27,13 @@ import { usePwa } from "./hooks/usePwa";
 import { InstallCard } from "./components/InstallCard";
 import { SceneBoundary } from "./components/SceneBoundary";
 import { logProteinG } from "./domain/protein";
+import {
+  editJournalTotal,
+  journalTotal,
+  restoreJournalChange,
+  type JournalChange,
+  type JournalKind,
+} from "./domain/journal";
 import { ProteinCard } from "./components/ProteinCard";
 import { JournalCalendar } from "./components/JournalCalendar";
 import { JournalList } from "./components/JournalList";
@@ -36,7 +43,7 @@ import { Week } from "./components/Week";
 import { Guide } from "./components/Guide";
 import { formatQuantity, formatCalendarDay as dayLabel } from "./domain/format";
 import { ProteinSettings } from "./components/ProteinSettings";
-type LogKind = "creatine" | "protein";
+type LogKind = JournalKind;
 const CreatineScene = lazy(() =>
   import("./components/CreatineScene").then((module) => ({
     default: module.CreatineScene,
@@ -88,12 +95,7 @@ export default function App() {
   const [profileDirty, setProfileDirty] = useState(false);
   const [backupDirty, setBackupDirty] = useState(false);
   const [proteinDirty, setProteinDirty] = useState(false);
-  const [undo, setUndo] = useState<null | {
-    dateKey: string;
-    before: number;
-    after: number;
-    kind: LogKind;
-  }>(null);
+  const [undo, setUndo] = useState<JournalChange | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastRef = useRef<HTMLDivElement>(null);
   const toastReturnFocus = useRef<HTMLElement | null>(null);
@@ -228,39 +230,47 @@ export default function App() {
       return false;
     }
     try {
+      const expectedDestinationTotal = journalTotal(tracker, kind, date);
       await update((state) => {
-        const before =
-          (kind === "protein" ? (state.proteinDoses ?? []) : state.doses).find(
-            (dose) => dose.dateKey === date,
-          )?.grams ?? 0;
-        if (editing && (date !== editing.dateKey || before !== editing.before))
+        if (date > toDateKey(new Date(), state.profile.timezone))
           throw new Error(
-            "This entry changed while you were editing. Close and reopen it to review the latest total.",
+            "That date is now in the future in your saved time zone. Choose today or an earlier date.",
           );
-        if (!editing && before + grams > maximum + 1e-9)
+        if (editing) {
+          const result = editJournalTotal(state, {
+            kind,
+            sourceDate: editing.dateKey,
+            destinationDate: date,
+            grams,
+            expectedSourceTotal: editing.before,
+            expectedDestinationTotal,
+          });
+          setUndo(result.change);
+          return result.state;
+        }
+        const before = journalTotal(state, kind, date);
+        if (before + grams > maximum + 1e-9)
           throw new Error(
             `This would exceed the ${maximum} g daily logging limit. Check the amount and date.`,
           );
         const next =
           kind === "protein"
-            ? logProteinG(state, grams, date, Boolean(editing))
-            : editing
-              ? replaceDoseG(state, grams, date)
-              : logDoseG(state, grams, date);
+            ? logProteinG(state, grams, date)
+            : logDoseG(state, grams, date);
         setUndo({
-          dateKey: date,
-          before,
-          after: (kind === "protein" ? next.proteinDoses! : next.doses).find(
-            (dose) => dose.dateKey === date,
-          )!.grams,
           kind,
+          entries: [
+            { dateKey: date, before, after: journalTotal(next, kind, date) },
+          ],
         });
         return next;
       });
       setLogDate(null);
       setError("");
       notify(
-        `${number(grams)} g${kind === "protein" ? " protein" : ""} ${editing ? "total saved" : "logged"} ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
+        editing && editing.dateKey !== date
+          ? `${number(grams)} g${kind === "protein" ? " protein" : ""} total moved to ${formatDateKey(date, "en-GB")}.`
+          : `${number(grams)} g${kind === "protein" ? " protein" : ""} ${editing ? "total saved" : "logged"} ${date === estimate.todayKey ? "today" : `for ${formatDateKey(date, "en-GB")}`}.`,
       );
       setEditing(null);
       return true;
@@ -268,6 +278,11 @@ export default function App() {
       setErrorField("entry");
       setError(
         reason instanceof Error ? reason.message : "Could not log the dose.",
+      );
+      requestAnimationFrame(() =>
+        document
+          .getElementById("dose-form-error")
+          ?.focus({ preventScroll: false }),
       );
       return false;
     }
@@ -282,7 +297,10 @@ export default function App() {
         );
         if (!removed) return state;
         removedEntry = true;
-        setUndo({ dateKey: date, before: removed.grams, after: 0, kind });
+        setUndo({
+          kind,
+          entries: [{ dateKey: date, before: removed.grams, after: 0 }],
+        });
         return {
           ...state,
           [key]: (state[key] ?? []).filter((dose) => dose.dateKey !== date),
@@ -308,24 +326,10 @@ export default function App() {
     let restored = false;
     try {
       await update((state) => {
-        const key = undo.kind === "protein" ? "proteinDoses" : "doses";
-        if (
-          ((state[key] ?? []).find((dose) => dose.dateKey === undo.dateKey)
-            ?.grams ?? 0) !== undo.after
-        )
-          return state;
+        const next = restoreJournalChange(state, undo);
+        if (!next) return state;
         restored = true;
-        return {
-          ...state,
-          [key]: [
-            ...(state[key] ?? []).filter(
-              (dose) => dose.dateKey !== undo.dateKey,
-            ),
-            ...(undo.before > 0
-              ? [{ dateKey: undo.dateKey, grams: undo.before }]
-              : []),
-          ].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
-        };
+        return next;
       });
     } catch (reason) {
       notify(
@@ -351,26 +355,39 @@ export default function App() {
           ?.focus({ preventScroll: true });
     });
   }
+  const movingEntry = Boolean(
+    editing && logDate && editing.dateKey !== logDate,
+  );
+  const destinationTotal = logDate
+    ? journalTotal(tracker, logKind, logDate)
+    : 0;
   const preview = useMemo(() => {
-    if (logKind === "protein") return estimate;
+    if (logKind === "protein") return null;
     const grams = Number(amount);
     if (
       !logDate ||
       !isDateKey(logDate) ||
       logDate > estimate.todayKey ||
+      !Number.isFinite(grams) ||
       grams <= 0 ||
-      grams > (editing ? 100 : 50)
+      grams > (editing ? 100 : 50) ||
+      (!editing && journalTotal(tracker, logKind, logDate) + grams > 50 + 1e-9)
     )
-      return estimate;
+      return null;
     try {
-      return deriveCreatineEstimate(
-        editing
-          ? replaceDoseG(tracker, grams, logDate)
-          : logDoseG(tracker, grams, logDate),
-        now,
-      );
+      const next = editing
+        ? editJournalTotal(tracker, {
+            kind: logKind,
+            sourceDate: editing.dateKey,
+            destinationDate: logDate,
+            grams,
+            expectedSourceTotal: editing.before,
+            expectedDestinationTotal: journalTotal(tracker, logKind, logDate),
+          }).state
+        : logDoseG(tracker, grams, logDate);
+      return deriveCreatineEstimate(next, now);
     } catch {
-      return estimate;
+      return null;
     }
   }, [amount, logDate, tracker, now, estimate, editing, logKind]);
   return (
@@ -1043,7 +1060,7 @@ export default function App() {
               const values = new FormData(event.currentTarget);
               commitDose(
                 Number(values.get("amount")),
-                editing ? editing.dateKey : String(values.get("date") ?? ""),
+                String(values.get("date") ?? ""),
                 logKind,
               );
             }}
@@ -1052,7 +1069,7 @@ export default function App() {
           >
             <p className="modal-intro">
               {editing
-                ? "Update the recorded total for this day. This replaces the previous amount."
+                ? "Update this day’s total, or correct its date. Moving to a recorded date combines the totals."
                 : logKind === "protein"
                   ? "Record known protein content from a label or measured portion. Daily entries are added together."
                   : "Record the grams of creatine monohydrate you took. Daily entries are added together."}
@@ -1091,6 +1108,15 @@ export default function App() {
               />
               <span>g</span>
             </div>
+            {error && errorField === "amount" && (
+              <p
+                className="form-error field-error"
+                role="alert"
+                id="dose-form-error"
+              >
+                {error}
+              </p>
+            )}
             <div
               className="dose-presets"
               aria-label={
@@ -1127,11 +1153,11 @@ export default function App() {
               type="date"
               max={estimate.todayKey}
               required
-              disabled={Boolean(editing) || saving}
+              disabled={saving}
               aria-invalid={
                 (Boolean(error) && errorField === "date") || undefined
               }
-              aria-describedby={`dose-date-help${error && errorField === "date" ? " dose-form-error" : ""}`}
+              aria-describedby={`dose-date-help${movingEntry ? " dose-move-help" : ""}${error && errorField === "date" ? " dose-form-error" : ""}`}
               value={logDate}
               onChange={(event) => {
                 setLogDate(event.target.value);
@@ -1153,38 +1179,71 @@ export default function App() {
             <p className="date-help" id="dose-date-help">
               Calendar: {tracker.profile.timezone}
             </p>
-            {logKind === "creatine" && Number(amount) >= 3 && (
+            {error && errorField === "date" && (
+              <p
+                className="form-error field-error"
+                role="alert"
+                id="dose-form-error"
+              >
+                {error}
+              </p>
+            )}
+            {movingEntry && editing && (
+              <p className="date-move-notice" id="dose-move-help">
+                The record on {formatDateKey(editing.dateKey, "en-GB")} will be
+                moved.
+                {destinationTotal > 0
+                  ? ` This date already has ${number(destinationTotal)} g. Your new amount will be added${Number.isFinite(Number(amount)) && Number(amount) > 0 ? `, making ${number(destinationTotal + Number(amount))} g` : ""}.`
+                  : " The original date will become unrecorded."}
+              </p>
+            )}
+            {preview && Number(amount) >= 3 && (
               <div className="dose-preview">
                 <span>Protocol progress after this entry</span>
                 <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
               </div>
             )}
             {logKind === "creatine" &&
-              (editing
+              (editing && !movingEntry
                 ? Number(amount)
-                : Number(amount) +
-                  (tracker.doses.find((dose) => dose.dateKey === logDate)
-                    ?.grams ?? 0)) >
+                : Number(amount) + destinationTotal) >
                 estimate.loadingReferenceGPerDay + 1e-9 && (
                 <p className="caution">
                   Above the model’s loading reference. Added effect is capped;
                   check your amount.
                 </p>
               )}
-            {error && (
-              <p className="form-error" role="alert" id="dose-form-error">
+            {error && errorField === "entry" && (
+              <p
+                className="form-error"
+                role="alert"
+                id="dose-form-error"
+                tabIndex={-1}
+              >
                 {error}
               </p>
             )}
-            <button className="button primary" type="submit" disabled={saving}>
-              {saving ? "Saving…" : editing ? "Save daily total" : "Save entry"}
-              <Icon name="check" size={18} />
-            </button>
-            <p className="modal-footnote" id="dose-footnote">
-              {logKind === "protein"
-                ? "Protein content, not the weight of your food."
-                : "An intake log, not a dose recommendation."}
-            </p>
+            <div className="modal-actions">
+              <button
+                className="button primary"
+                type="submit"
+                disabled={saving}
+              >
+                {saving
+                  ? "Saving…"
+                  : movingEntry
+                    ? "Move daily total"
+                    : editing
+                      ? "Save daily total"
+                      : "Save entry"}
+                <Icon name="check" size={18} />
+              </button>
+              <p className="modal-footnote" id="dose-footnote">
+                {logKind === "protein"
+                  ? "Protein content, not the weight of your food."
+                  : "An intake log, not a dose recommendation."}
+              </p>
+            </div>
           </form>
         </Modal>
       )}
