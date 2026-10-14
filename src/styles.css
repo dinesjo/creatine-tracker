@@ -2580,3 +2580,97 @@ input::placeholder {
     color: var(--muted);
   }
 }
+
+.anatomy-toolbar {
+  min-width: 0;
+}
+.anatomy-drilldown-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+.sarcomere-label {
+  font-family: var(--serif);
+  font-size: 20px;
+  color: var(--ink);
+}
+.anatomy-drilldown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 44px;
+  font-size: 12px;
+  color: var(--green);
+}
+.anatomy-drilldown:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sarcomere-comparison {
+  margin: 12px 8px 0;
+  text-align: center;
+}
+.sarcomere-comparison > p:first-child {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.sarcomere-comparison > p:first-child span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sarcomere-comparison > p:first-child span::before {
+  content: "";
+  width: 18px;
+  height: 3px;
+  border-radius: 3px;
+  background: #d4a47d;
+}
+.sarcomere-comparison > p:first-child .sarc-myosin::before {
+  background: #995e69;
+  height: 5px;
+}
+.sarcomere-comparison > div {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 3px;
+  gap: 3px;
+  margin-top: 12px;
+}
+.sarcomere-comparison button {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sarcomere-comparison button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+}
+.sarcomere-hint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.8;
+  margin-top: 12px;
+}
+.sarcomere-static {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+.sarcomere-static svg {
+  max-width: 100%;
+  width: 420px;
+}

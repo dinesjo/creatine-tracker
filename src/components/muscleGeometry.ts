@@ -176,13 +176,14 @@ export function specimenCameraDistance(
   aspect: number,
   fov = 34,
   radius = 1.15,
+  halfLength = 2.65,
 ) {
   const transform = new THREE.Matrix4().makeRotationFromEuler(
     new THREE.Euler(...rotation),
   );
   const tangent = Math.tan(THREE.MathUtils.degToRad(fov / 2));
   let distance = 0;
-  for (const x of [-2.65, 2.65])
+  for (const x of [-halfLength, halfLength])
     for (let i = 0; i < 64; i++) {
       const angle = (i / 64) * Math.PI * 2;
       const corner = new THREE.Vector3(

@@ -23,8 +23,9 @@ import {
   type TissueTube,
 } from "./muscleGeometry";
 import { Icon } from "./Icon";
+import { Sarcomere, SarcomereStatic } from "./Sarcomere";
 
-export type AnatomyView = "bundle" | "fiber";
+export type AnatomyView = "bundle" | "fiber" | "unit";
 type Props = {
   reducedMotion: boolean;
 };
@@ -64,28 +65,32 @@ function TissueMaterial({
     if (sheath) return result;
     result.onBeforeCompile = (shader) => {
       shader.vertexShader =
-        "varying vec2 vTissueUV;\nvarying float vTissueX;\n" +
+        "varying vec2 vTissueUV;\nvarying float vTissueX;\nvarying float vTissueWall;\n" +
         shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nvTissueUV = uv;\nvTissueX = position.x;",
+        "#include <uv_vertex>\nvTissueUV = uv;\nvTissueX = position.x;\nvTissueWall = 1.0 - abs(normal.x);",
       );
       shader.fragmentShader =
-        "varying vec2 vTissueUV;\nvarying float vTissueX;\n" +
+        "varying vec2 vTissueUV;\nvarying float vTissueX;\nvarying float vTissueWall;\n" +
         shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
         float phase = (vTissueX + 2.55) * ${(bands / 5.1).toFixed(5)};
         float edge = max(fwidth(phase), 0.015);
-        float stripe = smoothstep(0.05 - edge, 0.05 + edge, abs(fract(phase) - 0.5));
-        float aBand = smoothstep(0.12, 0.2, abs(fract(phase) - 0.5));
-        float longitudinal = 0.97 + 0.03 * sin(vTissueUV.y * 400.0);
-        diffuseColor.rgb *= (0.87 + aBand * 0.13) * (0.9 + stripe * 0.1) * longitudinal;
+        float fromZ = abs(fract(phase + 0.5) - 0.5);
+        float aBand = smoothstep(0.16 - edge, 0.16 + edge, fromZ);
+        float hZone = smoothstep(0.42 - edge, 0.42 + edge, fromZ);
+        float zDisc = 1.0 - smoothstep(0.018 - edge, 0.018 + edge, fromZ);
+        float mLine = smoothstep(0.488 - edge, 0.488 + edge, fromZ);
+        float grain = sin(vTissueUV.y * 300.0) * max(0.0, 1.0 - fwidth(vTissueUV.y * 300.0));
+        float tone = (1.0 - 0.12 * aBand + 0.06 * hZone - 0.13 * zDisc - 0.10 * mLine) * (1.0 + 0.018 * grain);
+        diffuseColor.rgb *= mix(1.0, tone, clamp(vTissueWall, 0.0, 1.0));
       `,
       );
     };
-    result.customProgramCacheKey = () => `tissue-${bands}-${sheath}`;
+    result.customProgramCacheKey = () => `tissue-bands-v2-${bands}-${sheath}`;
     return result;
   }, [color, bands, sheath]);
   useEffect(() => () => material.dispose(), [material]);
@@ -335,11 +340,13 @@ function Specimen({
   reducedMotion,
   rotation,
   onRotationChange,
+  shortened,
 }: {
   view: AnatomyView;
   reducedMotion: boolean;
   rotation: [number, number, number];
   onRotationChange: (rotation: [number, number, number]) => void;
+  shortened: boolean;
 }) {
   const group = useRef<THREE.Group>(null);
   const initialRotation = useRef(rotation);
@@ -444,14 +451,21 @@ function Specimen({
       [current.x, current.y, current.z],
       size.width / size.height,
       (camera as THREE.PerspectiveCamera).fov,
-      view === "fiber" ? 0.85 : 1.15,
+      view === "unit" ? 0.78 : view === "fiber" ? 0.85 : 1.15,
+      view === "unit" ? 1.55 : 2.65,
     );
     camera.position.set(0, 0, distance);
     camera.lookAt(0, 0, 0);
   });
   return (
     <group ref={group} rotation={initialRotation.current}>
-      {view === "bundle" ? <Bundle /> : <SingleFiber />}
+      {view === "bundle" ? (
+        <Bundle />
+      ) : view === "unit" ? (
+        <Sarcomere shortened={shortened} />
+      ) : (
+        <SingleFiber />
+      )}
     </group>
   );
 }
@@ -499,6 +513,7 @@ function ContextObserver({ onLoss }: { onLoss: () => void }) {
 }
 export function CreatineScene({ reducedMotion }: Props) {
   const [view, setView] = useState<AnatomyView>("bundle");
+  const [shortened, setShortened] = useState(false);
   // Canvas creation is already protected by Boundary. A capability probe would
   // allocate extra contexts, which is costly on memory-constrained mobile GPUs.
   const [available, setAvailable] = useState(true);
@@ -511,38 +526,73 @@ export function CreatineScene({ reducedMotion }: Props) {
         sectionRotation[1],
     ) < 0.001 &&
     Math.abs(rotation[2]) < 0.001;
-  const fallback = <Fallback view={view} />;
+  const fallback =
+    view === "unit" ? (
+      <SarcomereStatic shortened={shortened} />
+    ) : (
+      <Fallback view={view} />
+    );
   return (
     <div className="muscle-explorer">
-      <div className="anatomy-tabs" role="group" aria-label="Anatomy detail">
-        <button
-          type="button"
-          aria-pressed={view === "bundle"}
-          onClick={() => setView("bundle")}
-        >
-          Muscle bundle
-        </button>
-        <button
-          type="button"
-          aria-pressed={view === "fiber"}
-          onClick={() => setView("fiber")}
-        >
-          Single fiber
-        </button>
+      <div className="anatomy-toolbar">
+        <div className="anatomy-tabs" role="group" aria-label="Anatomy detail">
+          <button
+            type="button"
+            aria-pressed={view === "bundle"}
+            onClick={() => setView("bundle")}
+          >
+            Muscle bundle
+          </button>
+          <button
+            type="button"
+            aria-pressed={view !== "bundle"}
+            onClick={() => setView("fiber")}
+          >
+            Single fiber
+          </button>
+        </div>
+        {view !== "bundle" && (
+          <div className="anatomy-drilldown-row">
+            {view === "unit" && (
+              <span className="sarcomere-label">Sarcomere</span>
+            )}
+            <button
+              type="button"
+              className="anatomy-drilldown"
+              onClick={() => setView(view === "unit" ? "fiber" : "unit")}
+            >
+              {view === "unit" ? (
+                <>
+                  <span>Back to fiber</span>
+                  <Icon name="undo" size={14} />
+                </>
+              ) : (
+                <>
+                  <span>Explore a sarcomere</span>
+                  <Icon name="arrow" size={14} />
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </div>
       <div
         className="tissue-canvas"
         role="img"
         aria-label={
           !available
-            ? "Static muscle illustration; interactive 3D is unavailable."
-            : crossSection
-              ? view === "bundle"
-                ? "Schematic 3D cross-section of a muscle fascicle: packed fibers with myofibrils at the cut ends, surrounded by a partial connective sheath."
-                : "Schematic 3D cross-section of one muscle fiber: parallel myofibrils at the cut ends inside a partial cell membrane."
-              : view === "bundle"
-                ? "Schematic 3D cutaway of a muscle fascicle: packed fibers, surrounding connective tissue, and capillaries."
-                : "Schematic 3D cutaway of one muscle fiber: parallel striated myofibrils, peripheral nuclei, and a surrounding membrane."
+            ? view === "unit"
+              ? "Static illustration of a sarcomere, with actin and myosin filaments."
+              : "Static muscle illustration; interactive 3D is unavailable."
+            : view === "unit"
+              ? `Schematic 3D sarcomere in the ${shortened ? "shortened" : "extended"} view: thinner actin filaments, thicker myosin filaments with projecting heads, Z discs at the ends and an M line in the center.`
+              : crossSection
+                ? view === "bundle"
+                  ? "Schematic 3D cross-section of a muscle fascicle: packed fibers with myofibrils at the cut ends, surrounded by a partial connective sheath."
+                  : "Schematic 3D cross-section of one muscle fiber: parallel myofibrils at the cut ends inside a partial cell membrane."
+                : view === "bundle"
+                  ? "Schematic 3D cutaway of a muscle fascicle: packed fibers, surrounding connective tissue, and capillaries."
+                  : "Schematic 3D cutaway of one muscle fiber: parallel striated myofibrils, peripheral nuclei, and a surrounding membrane."
         }
       >
         {available ? (
@@ -577,6 +627,7 @@ export function CreatineScene({ reducedMotion }: Props) {
                 reducedMotion={reducedMotion}
                 rotation={rotation}
                 onRotationChange={setRotation}
+                shortened={shortened}
               />
             </Canvas>
           </Boundary>
@@ -626,9 +677,50 @@ export function CreatineScene({ reducedMotion }: Props) {
           </button>
         </div>
       </div>
+      {view === "unit" && (
+        <div className="sarcomere-comparison">
+          <p>
+            <span className="sarc-actin">Thin · actin</span>
+            <span className="sarc-myosin">Thick · myosin</span>
+          </p>
+          <div role="group" aria-label="Compare sarcomere spacing">
+            <button
+              type="button"
+              aria-pressed={!shortened}
+              onClick={() => setShortened(false)}
+            >
+              Extended
+            </button>
+            <button
+              type="button"
+              aria-pressed={shortened}
+              onClick={() => setShortened(true)}
+            >
+              Shortened
+            </button>
+          </div>
+          <p className="sarcomere-hint">
+            Filaments keep their length as the end discs move closer.
+          </p>
+        </div>
+      )}
       <details className="anatomy-key">
         <summary>What am I looking at?</summary>
-        {view === "bundle" ? (
+        {view === "unit" ? (
+          <p>
+            A sarcomere is one repeating contractile unit. Thin actin filaments
+            extend inward from the Z discs. Thick myosin filaments remain
+            centered at the M line. The two views illustrate increased overlap
+            during shortening, with reduced counts and exaggerated spacing.{" "}
+            <a
+              href="https://openstax.org/books/anatomy-and-physiology-2e/pages/10-3-muscle-fiber-contraction-and-relaxation"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Read the anatomy explanation ↗
+            </a>
+          </p>
+        ) : view === "bundle" ? (
           <p>
             A fascicle is a bundle of muscle cells, called fibers. The
             peeled-back sheath is connective tissue; the fine vessels run

@@ -9,7 +9,7 @@ The interactive fascicle shows schematic muscle anatomy independently of intake.
 - Logs gram-only doses against local calendar dates, including backdated entries.
 - Provides a mobile daily routine, monthly journal, evidence guide, and preferences.
 - Offers direct month/year selection, calendar backdating, amount and date corrections, and keyboard navigation without treating unrecorded dates as measured intake. Moving a record explicitly combines it with any existing destination total; undo restores both dates together when neither has changed.
-- Shows an interactive muscle bundle and single-fiber cutaway with procedural striations, connective tissue, myofibrils, and peripheral nuclei.
+- Shows an interactive muscle bundle, single-fiber cutaway and sarcomere with procedural striations, connective tissue, myofibrils, peripheral nuclei and filament detail.
 - Supports quick logging, custom amounts, backdating, and reversible log changes.
 - Previews the modeled effect before saving a dose.
 - Separates the normal unsupplemented reference from the supplement-associated top-up.
@@ -213,3 +213,5 @@ Temporary tracker changes are retained when saved data changes in another tab. T
 The update worker claims open pages after an explicit activation. The page handles native controller changes as well as Workbox events, including updates during a first-ever visit, and rechecks unfinished inputs before reloading. Manual update checks have a 15-second deadline; a stalled network request does not leave the button stuck. The lifecycle behavior follows the [Workbox clientsClaim documentation](https://developer.chrome.com/docs/workbox/modules/workbox-core/#clients-claim).
 
 App sources determine a stable precache ID. Three activated releases are retained, with exact hashed asset URLs available to older open tabs, including when the server no longer hosts those files. Cleanup leaves a newer installation cache alone and does not touch journal storage. Cache eviction or remaining open across more than three releases can still make an older asset unavailable; the anatomy fallback remains usable. Identical source inputs produce the same cache ID.
+
+The sarcomere view illustrates how overlap changes as the end discs move closer, while actin and myosin keep their lengths. Its heads and mesh planes are simplified structural markers, with reduced counts and exaggerated spacing. The comparison is independent of intake and does not simulate force or molecular cycling. The explanation follows [OpenStax anatomy](https://openstax.org/books/anatomy-and-physiology-2e/pages/10-3-muscle-fiber-contraction-and-relaxation), and the lattice uses the six-thin-filament relationship described in the [skeletal muscle X-ray simulation study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10218096/).
