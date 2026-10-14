@@ -29,6 +29,7 @@ import { SceneBoundary } from "./components/SceneBoundary";
 import { logProteinG } from "./domain/protein";
 import { ProteinCard } from "./components/ProteinCard";
 import { JournalCalendar } from "./components/JournalCalendar";
+import { JournalList } from "./components/JournalList";
 import { useAppearance } from "./hooks/useAppearance";
 import { AppearanceSettings } from "./components/AppearanceSettings";
 import { Week } from "./components/Week";
@@ -77,7 +78,6 @@ export default function App() {
     dateKey: string;
     before: number;
   } | null>(null);
-  const [visibleEntries, setVisibleEntries] = useState(30);
   const previousToday = useRef(estimate.todayKey);
   const [amount, setAmount] = useState("5");
   const [error, setError] = useState("");
@@ -95,6 +95,8 @@ export default function App() {
     kind: LogKind;
   }>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastRef = useRef<HTMLDivElement>(null);
+  const toastReturnFocus = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const pwa = usePwa({
     canReload:
@@ -155,10 +157,30 @@ export default function App() {
   function notify(text: string) {
     setMessage(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => {
-      setMessage("");
-      setUndo(null);
-    }, 12_000);
+    const expire = () => {
+      if (toastRef.current?.contains(document.activeElement)) {
+        toastTimer.current = setTimeout(expire, 12_000);
+      } else {
+        setMessage("");
+        setUndo(null);
+      }
+    };
+    toastTimer.current = setTimeout(expire, 12_000);
+  }
+  function dismissToast() {
+    const restore = toastRef.current?.contains(document.activeElement);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setMessage("");
+    setUndo(null);
+    if (restore)
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        const previous = toastReturnFocus.current;
+        (previous?.isConnected && previous !== document.body
+          ? previous
+          : mainRef.current
+        )?.focus({ preventScroll: true });
+      });
   }
   function navigate(next: View) {
     changeView(next);
@@ -271,15 +293,17 @@ export default function App() {
           ? "Entry removed. You can undo this."
           : "That entry has already been removed.",
       );
+      return removedEntry;
     } catch (reason) {
       notify(
         reason instanceof Error
           ? reason.message
           : "Could not remove this entry.",
       );
+      return false;
     }
   }
-  async function undoChange() {
+  async function undoChange(trigger: HTMLButtonElement) {
     if (!undo) return;
     let restored = false;
     try {
@@ -317,6 +341,15 @@ export default function App() {
         ? "Change undone."
         : "That entry has since changed. Review it in your journal.",
     );
+    requestAnimationFrame(() => {
+      if (
+        document.activeElement === document.body ||
+        document.activeElement === trigger
+      )
+        toastRef.current
+          ?.querySelector<HTMLButtonElement>(".toast-dismiss")
+          ?.focus({ preventScroll: true });
+    });
   }
   const preview = useMemo(() => {
     if (logKind === "protein") return estimate;
@@ -791,7 +824,6 @@ export default function App() {
                     aria-pressed={journalKind === kind}
                     onClick={() => {
                       setJournalKind(kind);
-                      setVisibleEntries(30);
                     }}
                   >
                     {kind === "protein" ? "Protein" : "Creatine"}
@@ -810,104 +842,15 @@ export default function App() {
                     : openEdit(date, grams, journalKind)
                 }
               />
-              <section className="paper journal">
-                <div className="section-heading">
-                  <h2>
-                    {journalKind === "protein"
-                      ? "Protein entries"
-                      : "All entries"}
-                  </h2>
-                  <button
-                    className="button secondary small"
-                    onClick={() => openLog(estimate.todayKey, journalKind)}
-                  >
-                    <Icon name="plus" size={16} />
-                    Add entry
-                  </button>
-                </div>
-                {entries.some((entry) => entry.dateKey > estimate.todayKey) && (
-                  <p className="journal-future-note">
-                    Future dated records are kept here and excluded from current
-                    estimates.
-                  </p>
-                )}
-                {entries.length === 0 ? (
-                  <div className="empty-state">
-                    <Icon name="history" size={32} />
-                    <h3>
-                      {journalKind === "protein"
-                        ? "Your protein log starts here."
-                        : "Your routine starts here."}
-                    </h3>
-                    <p>
-                      {journalKind === "protein"
-                        ? "Record a known protein amount to begin."
-                        : "Log your first dose to begin your journal."}
-                    </p>
-                    <button
-                      className="text-button"
-                      onClick={() => openLog(estimate.todayKey, journalKind)}
-                    >
-                      Add your first entry
-                      <Icon name="arrow" size={16} />
-                    </button>
-                  </div>
-                ) : (
-                  <ul className="journal-list">
-                    {entries.slice(0, visibleEntries).map((dose) => (
-                      <li key={dose.dateKey}>
-                        <div className="journal-date">
-                          <span>
-                            {dayLabel(dose.dateKey, { day: "numeric" })}
-                          </span>
-                          <small>
-                            {dayLabel(dose.dateKey, { month: "short" })}
-                          </small>
-                        </div>
-                        <div>
-                          <strong>
-                            {dose.dateKey === estimate.todayKey
-                              ? "Today"
-                              : dayLabel(dose.dateKey, { weekday: "long" })}
-                          </strong>
-                          <span>{formatDateKey(dose.dateKey, "en-GB")}</span>
-                        </div>
-                        <span className="journal-amount">
-                          {number(dose.grams)}
-                          <small> g</small>
-                        </span>
-                        <button
-                          className="icon-button"
-                          type="button"
-                          onClick={() =>
-                            openEdit(dose.dateKey, dose.grams, journalKind)
-                          }
-                          aria-label={`Edit total on ${formatDateKey(dose.dateKey, "en-GB")}`}
-                        >
-                          <Icon name="edit" size={16} />
-                        </button>
-                        <button
-                          className="icon-button remove-button"
-                          onClick={() => remove(dose.dateKey, journalKind)}
-                          disabled={saving}
-                          aria-label={`Remove ${number(dose.grams)} g on ${formatDateKey(dose.dateKey, "en-GB")}`}
-                        >
-                          <Icon name="close" size={16} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {entries.length > visibleEntries && (
-                  <button
-                    className="button secondary show-more"
-                    onClick={() => setVisibleEntries((count) => count + 30)}
-                  >
-                    Show more entries ({entries.length - visibleEntries}{" "}
-                    remaining)
-                  </button>
-                )}
-              </section>
+              <JournalList
+                entries={entries}
+                todayKey={estimate.todayKey}
+                kind={journalKind}
+                saving={saving}
+                onAdd={() => openLog(estimate.todayKey, journalKind)}
+                onEdit={(date, grams) => openEdit(date, grams, journalKind)}
+                onRemove={(date) => remove(date, journalKind)}
+              />
             </div>
           </>
         )}
@@ -1042,13 +985,25 @@ export default function App() {
         ))}
       </nav>
       {message && (
-        <div className="toast" role="status">
+        <div
+          ref={toastRef}
+          className="toast"
+          role="status"
+          onFocusCapture={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget) &&
+              event.relatedTarget instanceof HTMLElement &&
+              event.relatedTarget !== document.body
+            )
+              toastReturnFocus.current = event.relatedTarget;
+          }}
+        >
           <Icon name="check" size={18} />
           <span>{message}</span>
           {undo && (
             <button
               type="button"
-              onClick={() => void undoChange()}
+              onClick={(event) => void undoChange(event.currentTarget)}
               disabled={saving}
             >
               Undo
@@ -1058,10 +1013,7 @@ export default function App() {
             type="button"
             className="toast-dismiss"
             aria-label="Dismiss notification"
-            onClick={() => {
-              setMessage("");
-              setUndo(null);
-            }}
+            onClick={dismissToast}
           >
             <Icon name="close" size={16} />
           </button>

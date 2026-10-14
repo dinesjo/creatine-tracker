@@ -20,7 +20,8 @@ export function Modal({
     return () => {
       dialog.close();
       document.body.style.overflow = overflow;
-      focusBefore?.focus();
+      if (focusBefore?.isConnected) focusBefore.focus();
+      else document.getElementById("main")?.focus({ preventScroll: true });
     };
   }, []);
   return (
