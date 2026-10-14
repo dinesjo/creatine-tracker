@@ -10,7 +10,8 @@ import {
   type TrackerLoadResult,
   type StorageLike,
 } from "./trackerStore";
-export type StorageStatus = "saved" | "memory-only" | "recovery-needed";
+export type StorageStatus =
+  "saved" | "memory-only" | "recovery-needed" | "version-mismatch";
 export type TrackerSession = {
   state: TrackerState;
   status: StorageStatus;
@@ -18,6 +19,15 @@ export type TrackerSession = {
   knownSavedState?: TrackerState;
   externalChanged?: boolean;
 };
+export function statusForLoad(result: TrackerLoadResult): StorageStatus {
+  return result.status === "loaded"
+    ? "saved"
+    : result.status === "unsupported"
+      ? "version-mismatch"
+      : result.status === "initial" || result.status === "unavailable"
+        ? "memory-only"
+        : "recovery-needed";
+}
 /** Read, validate and write in one critical section. Call under withTrackerLock. */
 export function applyTrackerChange(
   session: TrackerSession,
@@ -37,10 +47,7 @@ export function applyTrackerChange(
     } else {
       // A cleared or unreadable snapshot must never be resurrected by this tab.
       blocked = true;
-      status =
-        latest.status === "initial" || latest.status === "unavailable"
-          ? "memory-only"
-          : "recovery-needed";
+      status = statusForLoad(latest);
     }
   }
   if (!blocked && status === "memory-only") {
@@ -61,7 +68,7 @@ export function applyTrackerChange(
       latest.status !== "unavailable"
     ) {
       blocked = true;
-      status = "recovery-needed";
+      status = statusForLoad(latest);
     }
   }
   const next = change(state);
@@ -143,10 +150,7 @@ export function reconcileStorageEvent(
   return {
     ...session,
     blocked: true,
-    status:
-      latest.status === "unavailable" || latest.status === "initial"
-        ? "memory-only"
-        : "recovery-needed",
+    status: statusForLoad(latest),
   };
 }
 export function recoverTrackerSession(
@@ -162,6 +166,10 @@ export function recoverTrackerSession(
   if (latest.status === "loaded")
     throw new Error(
       "Valid saved data is already available. Keep a backup of this temporary tracker before loading saved history.",
+    );
+  if (latest.status === "unsupported")
+    throw new Error(
+      "This saved data uses another app version. Update Core to read it; it has not been replaced.",
     );
   const original = readRawTrackerData(storage);
   if (!original.ok)

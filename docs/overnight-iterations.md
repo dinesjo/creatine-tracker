@@ -1,4 +1,4 @@
-# Core UI and reliability iterations — 13 October 2026
+# Core UI and reliability iterations — 13–14 October 2026
 
 Work is local and committed in stages. No push or deployment has been performed.
 
@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 88 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 90 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -53,3 +53,7 @@ A completed creatine day now opens editing from its main action. Browser observe
 The anatomy bands now share an axial coordinate across myofibrils. Rotation uses an actual damped transform instead of resetting the group through props, with the camera fitted to the displayed orientation on each requested frame. Browser inspected successive rotation frames with no clipping. Renderer settings and context-failure callbacks stay stable during interaction.
 
 Weekly dates remain visible after recording, and both weekly/monthly surfaces open recorded days for editing. Blank dates are announced as unrecorded rather than measured zero intake. Browser verified a 25 g recorded date opening its existing total and an unrecorded date opening a new entry. Pending saves disable editable fields and import-mode controls so an in-flight result cannot overwrite newly typed input.
+
+Light, dark and system appearance now use shared color roles, including browser chrome and native controls. Browser checked all four primary views at 320 px in dark appearance, 390 px text contrast in both palettes, desktop anatomy, persisted dark selection and the system choice. Actual OS theme switching and physical device appearance remain untested. Protocol progress replaces the stronger buildup heading; the tissue remains independent of intake. Connective and membrane surfaces have no sarcomere bands, and opaque bundle fibers no longer display external nuclei. Week and Guide are separate components, with a bounded calendar formatter cache.
+
+Unsupported future storage versions now have a distinct notice and cannot be replaced by the recovery path. Controlled storage tests confirm that their raw content remains unchanged. Corrupt data can still be recovered after making an exact original copy.

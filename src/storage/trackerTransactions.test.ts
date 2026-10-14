@@ -79,7 +79,11 @@ describe("tracker transactions", () => {
       );
       expect(next.blocked).toBe(true);
       expect(next.status).toBe(
-        raw === null ? "memory-only" : "recovery-needed",
+        raw === null
+          ? "memory-only"
+          : raw.includes("99")
+            ? "version-mismatch"
+            : "recovery-needed",
       );
       expect(next.state.doses[0].grams).toBe(5);
       expect(storage.getItem(TRACKER_STORAGE_KEY)).toBe(raw);
@@ -206,7 +210,7 @@ describe("protected recovery and temporary data", () => {
 
 it("recovers an unreadable snapshot after preserving its exact raw content", () => {
   const storage = new MemoryStorage();
-  const original = '{"version":99,"state":{"unknown":"preserve me"}}';
+  const original = '{"version":2,"state":{"unknown":"preserve me"}}';
   storage.setItem(TRACKER_STORAGE_KEY, original);
   let preserved;
   const recovered = recoverTrackerSession(
@@ -239,4 +243,16 @@ it("preserves the tracker and saved snapshot when a recovery copy cannot be made
   expect(() => recoverTrackerSession(session, () => {}, storage)).toThrow(
     /could not be read/,
   );
+});
+
+it("requires a compatible app version instead of resetting an unsupported snapshot", () => {
+  const storage = new MemoryStorage();
+  const original = '{"version":99,"state":{"futureData":"keep"}}';
+  storage.setItem(TRACKER_STORAGE_KEY, original);
+  const copies: string[] = [];
+  expect(() =>
+    recoverTrackerSession(session, (raw) => copies.push(raw), storage),
+  ).toThrow(/another app version/);
+  expect(copies).toEqual([]);
+  expect(storage.getItem(TRACKER_STORAGE_KEY)).toBe(original);
 });

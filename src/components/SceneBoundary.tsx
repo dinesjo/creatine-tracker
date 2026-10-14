@@ -11,7 +11,11 @@ export class SceneBoundary extends Component<
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="scene-fallback">
+      <div
+        className="scene-fallback"
+        role="img"
+        aria-label="Static muscle illustration; interactive 3D could not load."
+      >
         <div className="fallback-fascicle">
           <div className="fallback-striations" />
           <div className="fallback-cutaway" />

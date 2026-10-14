@@ -8,6 +8,7 @@ import {
 } from "../storage/trackerStore";
 import {
   applyTrackerChange,
+  statusForLoad,
   reconcileStorageEvent,
   recoverTrackerSession,
   loadSavedSession,
@@ -20,13 +21,7 @@ export type { StorageStatus } from "../storage/trackerTransactions";
 export function useTracker() {
   const [load] = useState(() => loadTrackerStateResult());
   const initialStatus: StorageStatus =
-    load.status === "corrupt" ||
-    load.status === "unsupported" ||
-    load.status === "invalid"
-      ? "recovery-needed"
-      : load.status === "unavailable"
-        ? "memory-only"
-        : "saved";
+    load.status === "initial" ? "saved" : statusForLoad(load);
   const [tracker, setTracker] = useState(load.state);
   const [storageStatus, setStorageStatus] = useState(initialStatus);
   const current = useRef<TrackerSession>({

@@ -7,7 +7,7 @@ import {
 } from "react";
 import { calendarRows, shiftMonthKey } from "../domain/calendar";
 import { shiftDateKey, type DoseEntry } from "../domain/creatine";
-import { formatQuantity } from "../domain/format";
+import { formatQuantity, formatCalendarDay } from "../domain/format";
 import { Icon } from "./Icon";
 const weekdays = [
   "Monday",
@@ -56,11 +56,10 @@ export function JournalCalendar({
     (entry) => entry.dateKey.startsWith(month) && entry.dateKey <= todayKey,
   );
   const total = recorded.reduce((sum, entry) => sum + entry.grams, 0);
-  const title = new Intl.DateTimeFormat("en-GB", {
+  const title = formatCalendarDay(`${month}-01`, {
     month: "long",
     year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${month}-01T12:00:00Z`));
+  });
   const activeDate =
     focusDate.startsWith(month) && focusDate <= todayKey
       ? focusDate
@@ -155,7 +154,7 @@ export function JournalCalendar({
                       aria-current={date === todayKey ? "date" : undefined}
                       tabIndex={date === activeDate ? 0 : -1}
                       disabled={date > todayKey}
-                      aria-label={`${new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`))}: ${totals.has(date) ? `${formatQuantity(totals.get(date)!)} grams ${kind}. Edit total.` : `No ${kind} entry. Add a record.`}`}
+                      aria-label={`${formatCalendarDay(date, { dateStyle: "full" })}: ${totals.has(date) ? `${formatQuantity(totals.get(date)!)} grams ${kind}. Edit total.` : `No ${kind} entry. Add a record.`}`}
                       onFocus={() => setFocusDate(date)}
                       onKeyDown={(event) => navigateDay(event, date)}
                       onClick={() => onSelect(date, totals.get(date))}

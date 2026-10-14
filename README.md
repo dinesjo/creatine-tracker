@@ -1,6 +1,6 @@
 # Creatine Core
 
-Creatine Core is a local-first React and Three.js tracker for logging creatine in grams and exploring an evidence-bounded estimate of muscle-creatine saturation over time.
+Creatine Core is a local-first React and Three.js tracker for logging creatine in grams and exploring educational protocol progress over time.
 
 The interactive fascicle shows schematic muscle anatomy independently of intake. A separate educational estimate uses logged supplementation protocols and population references; it cannot determine a person’s actual muscle stores.
 
@@ -111,7 +111,7 @@ That means:
 - Data stays on the current browser origin and is not synchronized between browsers or devices.
 - Clearing site data, using a private window, or changing to a different domain can make the history unavailable.
 - If browser storage is blocked or full, the app continues in memory for that tab and warns that changes will not survive a reload.
-- If saved data is corrupt, invalid, or from an unsupported future version, the app preserves that raw value and pauses persistence instead of silently overwriting it. Replacing it requires explicit confirmation in the recovery notice.
+- If saved data is corrupt or invalid, the app preserves its exact raw value and pauses persistence. Recovery requires an explicit action and a copy of the original before replacement. Data from an unsupported future version cannot be replaced through recovery: update to a compatible app version to read it.
 - Settings provides a portable JSON backup and a chronological CSV export. JSON import validates the entire file before applying it, defaults to adding missing dates without double-counting overlaps, and lets you explicitly replace the profile and history. A backup of the previous state downloads before an import.
 - A hosting provider can still receive ordinary web-request metadata when serving the static files; it does not receive the tracker state from this application code.
 
@@ -200,7 +200,9 @@ React 19, TypeScript, Three.js, React Three Fiber, Vite, and Vitest.
 
 No license has been selected yet.
 
-## Typography and app updates
+## Appearance, typography and app updates
+
+Settings offers light, dark and system appearance. The choice is saved separately from journal data and applied before the first paint. System appearance follows device changes, and explicit choices synchronize across open tabs.
 
 Instrument Sans and Newsreader are served locally from pinned Fontsource packages. Latin variable-font files and their OFL licenses are included in the offline cache; the app makes no third-party font requests. License copies are in `public/font-licenses/`.
 

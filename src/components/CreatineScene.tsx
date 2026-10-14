@@ -57,6 +57,8 @@ function TissueMaterial({
       metalness: 0,
       side: THREE.DoubleSide,
     });
+    // Connective tissue and membranes do not contain sarcomere bands.
+    if (sheath) return result;
     result.onBeforeCompile = (shader) => {
       shader.vertexShader =
         "varying vec2 vTissueUV;\nvarying float vTissueX;\n" +
@@ -228,22 +230,6 @@ function Bundle() {
     ],
     [],
   );
-  const nuclei = useMemo<[number, number, number][]>(
-    () =>
-      fibers
-        .filter((f) => f.y > 0.1)
-        .flatMap((fiber, i) =>
-          [-0.95, 0.85].map(
-            (x) =>
-              [
-                x + (i % 3) * 0.2,
-                fiber.y + fiber.radius * 0.7 + Math.sin(x * 0.7) * 0.055,
-                fiber.z + fiber.radius * 0.7 + Math.cos(x * 0.6) * 0.035,
-              ] as [number, number, number],
-          ),
-        ),
-    [fibers],
-  );
   return (
     <>
       <Tissue tubes={sheath} color="#d5a28c" bands={56} sheath />
@@ -251,7 +237,6 @@ function Bundle() {
       <Tissue tubes={groups[1]} color="#d18a74" />
       <Tissue tubes={groups[2]} color="#c57e69" />
       <EndSections fibers={fibers} />
-      <Nuclei positions={nuclei} scale={0.48} />
       <Vessels fibers={fibers} />
     </>
   );
@@ -534,9 +519,11 @@ export function CreatineScene({ reducedMotion }: Props) {
         className="tissue-canvas"
         role="img"
         aria-label={
-          view === "bundle"
-            ? "Schematic 3D cutaway of a muscle fascicle: packed fibers, surrounding connective tissue, and capillaries."
-            : "Schematic 3D cutaway of one muscle fiber: parallel striated myofibrils, peripheral nuclei, and a surrounding membrane."
+          !available
+            ? "Static muscle illustration; interactive 3D is unavailable."
+            : view === "bundle"
+              ? "Schematic 3D cutaway of a muscle fascicle: packed fibers, surrounding connective tissue, and capillaries."
+              : "Schematic 3D cutaway of one muscle fiber: parallel striated myofibrils, peripheral nuclei, and a surrounding membrane."
         }
       >
         {available ? (

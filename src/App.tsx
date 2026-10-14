@@ -14,8 +14,6 @@ import {
   logDoseG,
   reconcileDoseDateAfterRollover,
   replaceDoseG,
-  shiftDateKey,
-  type TrackerState,
 } from "./domain/creatine";
 import { useTracker } from "./hooks/useTracker";
 import { useLiveNow, useReducedMotion } from "./hooks/usePreferences";
@@ -31,7 +29,11 @@ import { SceneBoundary } from "./components/SceneBoundary";
 import { logProteinG } from "./domain/protein";
 import { ProteinCard } from "./components/ProteinCard";
 import { JournalCalendar } from "./components/JournalCalendar";
-import { formatQuantity } from "./domain/format";
+import { useAppearance } from "./hooks/useAppearance";
+import { AppearanceSettings } from "./components/AppearanceSettings";
+import { Week } from "./components/Week";
+import { Guide } from "./components/Guide";
+import { formatQuantity, formatCalendarDay as dayLabel } from "./domain/format";
 import { ProteinSettings } from "./components/ProteinSettings";
 type LogKind = "creatine" | "protein";
 const CreatineScene = lazy(() =>
@@ -46,269 +48,6 @@ const navigation = [
   { id: "settings", name: "Settings" },
 ] as const;
 const number = formatQuantity;
-function dayLabel(
-  key: string,
-  options: Intl.DateTimeFormatOptions = {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  },
-) {
-  return new Intl.DateTimeFormat("en-GB", {
-    ...options,
-    timeZone: "UTC",
-  }).format(new Date(`${key}T12:00:00Z`));
-}
-function Week({
-  tracker,
-  todayKey,
-  onSelect,
-  kind = "creatine",
-}: {
-  tracker: TrackerState;
-  todayKey: string;
-  onSelect: (date: string, grams?: number) => void;
-  kind?: LogKind;
-}) {
-  const totals = new Map(
-    (kind === "protein" ? (tracker.proteinDoses ?? []) : tracker.doses).map(
-      (dose) => [dose.dateKey, dose.grams],
-    ),
-  );
-  const days = Array.from({ length: 7 }, (_, index) =>
-    shiftDateKey(todayKey, index - 6),
-  );
-  const logged = days.filter((key) => (totals.get(key) ?? 0) > 0).length;
-  return (
-    <section className="week-section" aria-labelledby="week-title">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Consistency</p>
-          <h2 id="week-title">Your last seven days</h2>
-        </div>
-        <span className="quiet">{logged} of 7 logged</span>
-      </div>
-      <div className="week-grid">
-        {days.map((key) => {
-          const grams = totals.get(key) ?? 0;
-          return (
-            <button
-              type="button"
-              className={`week-day ${grams > 0 ? "is-logged" : ""} ${key === todayKey ? "is-today" : ""}`}
-              key={key}
-              onClick={() => onSelect(key, totals.get(key))}
-              aria-current={key === todayKey ? "date" : undefined}
-              aria-label={`${dayLabel(key)}: ${grams > 0 ? `${number(grams)} grams ${kind}. Edit total.` : `No ${kind} entry recorded. Add an entry.`}`}
-            >
-              <span className="day-name">
-                {dayLabel(key, { weekday: "short" })}
-              </span>
-              <span className="day-circle">
-                <span>{dayLabel(key, { day: "numeric" })}</span>
-                {grams > 0 && <Icon name="check" size={10} />}
-              </span>
-              <span className="day-amount">
-                {grams > 0 ? `${number(grams)} g` : "—"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="week-caption">
-        {kind === "protein"
-          ? "Tap a day to add or edit its protein record."
-          : "Tap a day to add or edit its record. Muscle stores change gradually."}
-      </p>
-    </section>
-  );
-}
-function Guide({ tracker }: { tracker: TrackerState }) {
-  return (
-    <div className="guide-layout">
-      <article className="paper guide-intro">
-        <p className="eyebrow">The essentials</p>
-        <h2>
-          Small daily doses.
-          <br />
-          Gradual muscle stores.
-        </h2>
-        <p>
-          Creatine helps recycle ATP, the energy used during short, intense
-          efforts. Taking it consistently can raise the creatine stored in
-          muscle over time.
-        </p>
-        <div className="guide-fact">
-          <strong>3–5 g</strong>
-          <span>
-            Common daily adult routine
-            <br />
-            Creatine monohydrate
-          </span>
-        </div>
-        <p>
-          Loading is optional. A daily routine without loading takes about four
-          weeks to raise stores to a similar level.
-        </p>
-        <a
-          className="text-link"
-          href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Read the NIH evidence
-          <Icon name="arrow" size={16} />
-        </a>
-      </article>
-      <div className="guide-details">
-        <details className="paper disclosure" open>
-          <summary>How the estimate works</summary>
-          <div>
-            <p>
-              Core estimates progress from your dated intake, using study
-              protocols as anchors. It starts at a population reference of 120
-              mmol/kg dry muscle and models an increase toward 160.
-            </p>
-            <p>
-              The progress percentage describes only that modeled increase. Your
-              actual stores, absorption, diet and response are unknown. This is
-              an educational estimate, not a tissue measurement.
-            </p>
-            <p>
-              Daily totals of 3–5 g add one routine step, calibrated to 28 days.
-              Higher totals interpolate toward a six-day loading reference.
-              These daily steps are model assumptions, not validated absorption
-              kinetics.
-            </p>
-          </div>
-        </details>
-        <details className="paper disclosure">
-          <summary>Loading is optional</summary>
-          <div>
-            <p>
-              A common study protocol uses about 20 g/day for 5–7 days, divided
-              into smaller doses, then 3–5 g/day. A weight-based reference is
-              0.3 g/kg/day.
-            </p>
-            <p>
-              At the current {number(tracker.profile.weightKg)} kg profile, that
-              reference is {number(tracker.profile.weightKg * 0.3)} g/day. It is
-              context, not an individualized instruction. Core caps modeled
-              daily gains at the loading anchor.
-            </p>
-            <a
-              href="https://www.ausport.gov.au/ais/nutrition/supplements/group_a/performance-supplements2/creatine/how-and-when-do-i-use-it"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Australian Institute of Sport ↗
-            </a>
-          </div>
-        </details>
-        <details className="paper disclosure">
-          <summary>What happens if I miss a day?</summary>
-          <div>
-            <p>
-              Muscle stores usually return toward baseline over about 4–6 weeks
-              after supplementation stops. One missed day does not empty them.
-            </p>
-            <p>
-              Core uses a simple 35-day linear washout for completed days.
-              Evidence does not establish the precise loss after one or two
-              missed days. The model’s 2 g maintenance anchor comes from one
-              small study; common public guidance uses 3–5 g/day.
-            </p>
-            <a
-              href="https://doi.org/10.1186/s12970-017-0173-z"
-              target="_blank"
-              rel="noreferrer"
-            >
-              ISSN position stand ↗
-            </a>
-            <a
-              href="https://doi.org/10.1152/jappl.1996.81.1.232"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Hultman et al., 1996 ↗
-            </a>
-          </div>
-        </details>
-        {tracker.profile.skeletalMuscleMassKg !== undefined && (
-          <details className="paper disclosure">
-            <summary>Your muscle-scale reference</summary>
-            <div>
-              <p>
-                With {number(tracker.profile.skeletalMuscleMassKg)} kg of
-                skeletal muscle, a population assumption of 4.3 g of creatine
-                per kg of wet muscle gives roughly{" "}
-                {Math.round((tracker.profile.skeletalMuscleMassKg * 4.3) / 5) *
-                  5}{" "}
-                g as a scale illustration.
-              </p>
-              <p>
-                That assumption varies by muscle, diet, age and activity. It
-                cannot establish your retained creatine. This optional input
-                does not change the buildup calculation.
-              </p>
-              <a
-                href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9745476/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Muscle-creatine concentration review ↗
-              </a>
-            </div>
-          </details>
-        )}
-        {(tracker.profile.protein?.enabled ||
-          Boolean(tracker.proteinDoses?.length)) && (
-          <details className="paper disclosure">
-            <summary>Protein in your routine</summary>
-            <div>
-              <p>
-                Protein helps build and repair tissue. Common guidance for
-                healthy athletes is about 1.2–2.0 g/kg/day from food and
-                supplements together. Individual needs vary.
-              </p>
-              <p>
-                At the current {number(tracker.profile.weightKg)} kg profile,
-                that range is {number(tracker.profile.weightKg * 1.2)}–
-                {number(tracker.profile.weightKg * 2)} g/day. Your Core goal is
-                chosen manually; the initial 120 g is an example.
-              </p>
-              <p>
-                Record known protein content from nutrition labels or measured
-                portions. Protein entries do not change the creatine estimate.
-              </p>
-              <a
-                href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/#protein"
-                target="_blank"
-                rel="noreferrer"
-              >
-                NIH protein guidance ↗
-              </a>
-            </div>
-          </details>
-        )}
-        <details className="paper disclosure">
-          <summary>Who is this intended for?</summary>
-          <div>
-            <p>
-              This tracker provides adult educational context. If you are under
-              18, pregnant, managing a medical condition, or taking medication,
-              discuss supplementation with a qualified clinician.
-            </p>
-            <p>
-              Mention creatine supplementation when interpreting
-              creatinine-based lab results. The app does not model kidney
-              function, or make personal dosing or medical recommendations.
-            </p>
-          </div>
-        </details>
-      </div>
-    </div>
-  );
-}
 export default function App() {
   const {
     tracker,
@@ -324,6 +63,7 @@ export default function App() {
   } = useTracker();
   const now = useLiveNow();
   const reducedMotion = useReducedMotion();
+  const appearance = useAppearance();
   const estimate = useMemo(
     () => deriveCreatineEstimate(tracker, now),
     [tracker, now],
@@ -395,11 +135,15 @@ export default function App() {
   const proteinToday =
     tracker.proteinDoses?.find((dose) => dose.dateKey === estimate.todayKey)
       ?.grams ?? 0;
-  const entries = [
-    ...(journalKind === "protein"
-      ? (tracker.proteinDoses ?? [])
-      : tracker.doses),
-  ].sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+  const entries = useMemo(
+    () =>
+      [
+        ...(journalKind === "protein"
+          ? (tracker.proteinDoses ?? [])
+          : tracker.doses),
+      ].sort((a, b) => b.dateKey.localeCompare(a.dateKey)),
+    [tracker.doses, tracker.proteinDoses, journalKind],
+  );
   useEffect(() => {
     setLogDate(null);
     setEditing(null);
@@ -712,18 +456,22 @@ export default function App() {
           <div className="storage-notice" role="alert">
             <div>
               <strong>
-                {storageStatus === "recovery-needed"
-                  ? "Your saved data needs attention."
-                  : externalSavedChange
-                    ? "Saved history changed in another tab."
-                    : "Your changes are temporary."}
+                {storageStatus === "version-mismatch"
+                  ? "Your data uses another app version."
+                  : storageStatus === "recovery-needed"
+                    ? "Your saved data needs attention."
+                    : externalSavedChange
+                      ? "Saved history changed in another tab."
+                      : "Your changes are temporary."}
               </strong>
               <p>
-                {storageStatus === "recovery-needed"
-                  ? "Your existing browser data is preserved. Changes will stay in this tab until you recover storage."
-                  : externalSavedChange
-                    ? "Your temporary tracker is kept here. Download a backup before loading saved history."
-                    : "Browser storage is unavailable. Export your history before closing this tab."}
+                {storageStatus === "version-mismatch"
+                  ? "Update Core to read this history. The original data is preserved; any new entries stay temporary in this tab."
+                  : storageStatus === "recovery-needed"
+                    ? "Your existing browser data is preserved. Changes will stay in this tab until you recover storage."
+                    : externalSavedChange
+                      ? "Your temporary tracker is kept here. Download a backup before loading saved history."
+                      : "Browser storage is unavailable. Export your history before closing this tab."}
               </p>
             </div>
             <div className="storage-actions">
@@ -745,6 +493,26 @@ export default function App() {
               >
                 Download temporary backup <Icon name="download" size={16} />
               </button>
+              {storageStatus === "version-mismatch" && (
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => {
+                    try {
+                      downloadOriginal();
+                      notify("Original-data download started.");
+                    } catch (reason) {
+                      notify(
+                        reason instanceof Error
+                          ? reason.message
+                          : "Could not download original data.",
+                      );
+                    }
+                  }}
+                >
+                  Download original data
+                </button>
+              )}
               {storageStatus === "recovery-needed" && (
                 <>
                   <button
@@ -951,7 +719,7 @@ export default function App() {
                 </div>
                 <div className="model-progress">
                   <div>
-                    <span className="eyebrow">Estimated buildup</span>
+                    <span className="eyebrow">Protocol progress</span>
                     <strong>
                       {hasHistory ? `~${progress}` : "—"}
                       {hasHistory && <small>%</small>}
@@ -962,7 +730,7 @@ export default function App() {
                       {!hasHistory
                         ? "Your first creatine entry starts the estimate"
                         : saturated
-                          ? "Maintenance phase"
+                          ? "Reference protocol complete"
                           : `~${estimate.routineDaysRemaining} more routine days`}
                     </span>
                     <p>
@@ -977,7 +745,7 @@ export default function App() {
                 <div
                   className="buildup-track"
                   role={hasHistory ? "progressbar" : undefined}
-                  aria-label="Estimated protocol buildup, not measured saturation"
+                  aria-label="Estimated protocol progress, not measured saturation"
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={hasHistory ? progress : undefined}
@@ -985,8 +753,7 @@ export default function App() {
                   <span style={{ width: `${progress}%` }} />
                 </div>
                 <p className="model-caption">
-                  A protocol estimate of added stores. Your actual muscle levels
-                  aren’t measured.
+                  Based on study protocols. Your muscle levels aren’t measured.
                 </p>
               </section>
             </div>
@@ -1200,6 +967,10 @@ export default function App() {
                     }));
                     notify("Protein preferences updated.");
                   }}
+                />
+                <AppearanceSettings
+                  value={appearance.appearance}
+                  onChange={appearance.select}
                 />
                 <DataTools
                   tracker={tracker}
@@ -1432,7 +1203,7 @@ export default function App() {
             </p>
             {logKind === "creatine" && Number(amount) >= 3 && (
               <div className="dose-preview">
-                <span>Estimated buildup after this entry</span>
+                <span>Protocol progress after this entry</span>
                 <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
               </div>
             )}
@@ -1441,7 +1212,8 @@ export default function App() {
                 ? Number(amount)
                 : Number(amount) +
                   (tracker.doses.find((dose) => dose.dateKey === logDate)
-                    ?.grams ?? 0)) > estimate.loadingReferenceGPerDay && (
+                    ?.grams ?? 0)) >
+                estimate.loadingReferenceGPerDay + 1e-9 && (
                 <p className="caution">
                   Above the model’s loading reference. Added effect is capped;
                   check your amount.
