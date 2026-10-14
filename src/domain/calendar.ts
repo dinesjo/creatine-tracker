@@ -29,3 +29,32 @@ export function calendarRows(month: string): (string | null)[][] {
     }),
   );
 }
+
+export type MonthChoice =
+  | { ok: true; month: string }
+  | { ok: false; field: "year" | "month"; error: string };
+/** Validate user-entered fields against the journal's current calendar month. */
+export function validateMonthChoice(
+  year: string,
+  month: string,
+  latest: string,
+): MonthChoice {
+  if (!isMonthKey(latest))
+    throw new RangeError("Invalid current calendar month.");
+  if (!/^\d{4}$/.test(year) || Number(year) > Number(latest.slice(0, 4)))
+    return {
+      ok: false,
+      field: "year",
+      error: `Enter a four-digit year, up to ${latest.slice(0, 4)}.`,
+    };
+  if (!/^(0[1-9]|1[0-2])$/.test(month))
+    return { ok: false, field: "month", error: "Choose a valid month." };
+  const candidate = `${year}-${month}`;
+  if (candidate > latest)
+    return {
+      ok: false,
+      field: "month",
+      error: "Choose this month or an earlier one.",
+    };
+  return { ok: true, month: candidate };
+}

@@ -97,6 +97,7 @@ export default function App() {
   );
   const [profileDirty, setProfileDirty] = useState(false);
   const [backupDirty, setBackupDirty] = useState(false);
+  const [calendarDirty, setCalendarDirty] = useState(false);
   const [proteinDirty, setProteinDirty] = useState(false);
   const [undo, setUndo] = useState<JournalChange | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -110,6 +111,7 @@ export default function App() {
       !profileDirty &&
       !proteinDirty &&
       !backupDirty &&
+      !calendarDirty &&
       logDate === null,
   });
   useEffect(
@@ -481,6 +483,7 @@ export default function App() {
                   : profileDirty ||
                       proteinDirty ||
                       backupDirty ||
+                      calendarDirty ||
                       logDate !== null
                     ? "Save or close your unfinished edits before updating."
                     : "Your saved journal will be kept when you update."}
@@ -495,6 +498,7 @@ export default function App() {
                 profileDirty ||
                 proteinDirty ||
                 backupDirty ||
+                calendarDirty ||
                 logDate !== null
               }
               onClick={() => void pwa.update()}
@@ -870,6 +874,7 @@ export default function App() {
                 entries={entries}
                 todayKey={estimate.todayKey}
                 kind={journalKind}
+                onDialogChange={setCalendarDirty}
                 onSelect={(date, grams) =>
                   grams === undefined
                     ? openLog(date, journalKind)

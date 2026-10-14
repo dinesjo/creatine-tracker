@@ -101,6 +101,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 summary:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
@@ -2520,4 +2521,62 @@ input::placeholder {
 }
 .toast.is-error button {
   color: var(--on-action);
+}
+
+.calendar-title-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0;
+}
+.calendar-title-text {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  min-width: 0;
+}
+.calendar-title-button > svg {
+  color: var(--muted);
+}
+.calendar-title-button:hover {
+  color: var(--green);
+}
+.calendar-heading .icon-button {
+  width: 44px;
+}
+.calendar-jump-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.8fr);
+  gap: 14px;
+  margin: 24px 0;
+}
+.calendar-jump-fields input,
+.calendar-jump-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--soft);
+  font-size: 14px;
+}
+.calendar-jump-fields [aria-invalid="true"] {
+  border-color: var(--error);
+}
+@media (max-width: 430px) {
+  .calendar-title-text {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .calendar-title-text > span:last-child {
+    font-family: "Instrument Sans Variable", sans-serif;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
 }

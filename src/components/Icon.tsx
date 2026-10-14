@@ -12,8 +12,10 @@ type IconName =
   | "download"
   | "rotate"
   | "edit"
-  | "alert";
+  | "alert"
+  | "chevron";
 const paths: Record<IconName, string> = {
+  chevron: "m6 9 6 6 6-6",
   alert: "M12 8v5m0 3h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
   today:
     "M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",

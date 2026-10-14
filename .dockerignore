@@ -16,3 +16,5 @@ output
 playwright-report
 test-results
 **/*.test.ts
+
+**/*.test.mjs

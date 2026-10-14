@@ -57,7 +57,7 @@ export default defineConfig({
         id: "/",
         name: "Core — Creatine Journal",
         short_name: "Core",
-        description: "Your private daily creatine routine.",
+        description: "Private creatine journal with optional protein tracking.",
         theme_color: "#f6f5f0",
         background_color: "#f6f5f0",
         display: "standalone",

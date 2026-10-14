@@ -5,10 +5,15 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { calendarRows, shiftMonthKey } from "../domain/calendar";
+import {
+  calendarRows,
+  shiftMonthKey,
+  validateMonthChoice,
+} from "../domain/calendar";
 import { shiftDateKey, type DoseEntry } from "../domain/creatine";
 import { formatQuantity, formatCalendarDay } from "../domain/format";
 import { Icon } from "./Icon";
+import { Modal } from "./Modal";
 const weekdays = [
   "Monday",
   "Tuesday",
@@ -23,15 +28,29 @@ export function JournalCalendar({
   todayKey,
   kind,
   onSelect,
+  onDialogChange,
 }: {
   entries: DoseEntry[];
   todayKey: string;
   kind: "creatine" | "protein";
   onSelect: (date: string, grams?: number) => void;
+  onDialogChange: (open: boolean) => void;
 }) {
   const currentMonth = todayKey.slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
   const [focusDate, setFocusDate] = useState(todayKey);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerMonth, setPickerMonth] = useState(currentMonth.slice(5));
+  const [pickerYear, setPickerYear] = useState(currentMonth.slice(0, 4));
+  const [pickerError, setPickerError] = useState<{
+    field: "year" | "month";
+    text: string;
+  } | null>(null);
+  useEffect(() => () => onDialogChange(false), [onDialogChange]);
+  function closePicker() {
+    setPickerOpen(false);
+    onDialogChange(false);
+  }
   const previousCurrentMonth = useRef(currentMonth);
   const pendingFocus = useRef(false);
   useEffect(() => {
@@ -98,8 +117,28 @@ export function JournalCalendar({
   return (
     <section className="paper calendar-card" aria-labelledby="calendar-title">
       <div className="calendar-heading">
-        <h2 id="calendar-title" aria-live="polite">
-          {title}
+        <h2 id="calendar-title" aria-live="polite" aria-label={title}>
+          <button
+            type="button"
+            className="calendar-title-button"
+            aria-label={`Choose month. ${title}.`}
+            aria-expanded={pickerOpen}
+            onClick={() => {
+              setPickerMonth(month.slice(5));
+              setPickerYear(month.slice(0, 4));
+              setPickerError(null);
+              setPickerOpen(true);
+              onDialogChange(true);
+            }}
+          >
+            <span className="calendar-title-text">
+              <span>{formatCalendarDay(`${month}-01`, { month: "long" })}</span>
+              <span>
+                {formatCalendarDay(`${month}-01`, { year: "numeric" })}
+              </span>
+            </span>
+            <Icon name="chevron" size={14} />
+          </button>
         </h2>
         <div>
           <button
@@ -188,6 +227,108 @@ export function JournalCalendar({
           </button>
         )}
       </div>
+      {pickerOpen && (
+        <Modal title="Choose a month" onClose={closePicker}>
+          <p className="modal-intro">
+            Find earlier entries without paging through the calendar.
+          </p>
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              const values = new FormData(event.currentTarget);
+              const result = validateMonthChoice(
+                String(values.get("year") ?? ""),
+                String(values.get("month") ?? ""),
+                currentMonth,
+              );
+              if (!result.ok) {
+                setPickerError({ field: result.field, text: result.error });
+                document
+                  .getElementById(`calendar-jump-${result.field}`)
+                  ?.focus();
+                return;
+              }
+              setMonth(result.month);
+              setFocusDate(
+                result.month === currentMonth ? todayKey : `${result.month}-01`,
+              );
+              closePicker();
+            }}
+          >
+            <div className="calendar-jump-fields">
+              <div>
+                <label className="field-label" htmlFor="calendar-jump-month">
+                  Month
+                </label>
+                <select
+                  id="calendar-jump-month"
+                  name="month"
+                  data-autofocus="true"
+                  value={pickerMonth}
+                  aria-invalid={pickerError?.field === "month" || undefined}
+                  aria-describedby={
+                    pickerError?.field === "month"
+                      ? "calendar-jump-error"
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setPickerMonth(event.target.value);
+                    setPickerError(null);
+                  }}
+                >
+                  {Array.from({ length: 12 }, (_, index) => {
+                    const value = String(index + 1).padStart(2, "0");
+                    return (
+                      <option key={value} value={value}>
+                        {formatCalendarDay(`2020-${value}-01`, {
+                          month: "long",
+                        })}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div>
+                <label className="field-label" htmlFor="calendar-jump-year">
+                  Year
+                </label>
+                <input
+                  id="calendar-jump-year"
+                  name="year"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max={Number(currentMonth.slice(0, 4))}
+                  step="1"
+                  required
+                  value={pickerYear}
+                  aria-invalid={pickerError?.field === "year" || undefined}
+                  aria-describedby={
+                    pickerError?.field === "year"
+                      ? "calendar-jump-error"
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setPickerYear(event.target.value);
+                    setPickerError(null);
+                  }}
+                />
+              </div>
+            </div>
+            {pickerError && (
+              <p className="form-error" role="alert" id="calendar-jump-error">
+                {pickerError.text}
+              </p>
+            )}
+            <div className="modal-actions">
+              <button className="button primary" type="submit">
+                Open month <Icon name="arrow" size={18} />
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </section>
   );
 }

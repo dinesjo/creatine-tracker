@@ -13,7 +13,7 @@ Work is local and committed in stages. No push or deployment has been performed.
 ## Verification so far
 
 - Production builds and TypeScript checks pass.
-- 115 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
+- 123 unit tests pass, including protocol anchors, washout, date handling, storage recovery, backup merges, geometry, profile validation, protein arithmetic, storage migrations and nutrition backups.
 - Both full and production-only dependency audits reported zero vulnerabilities after compatible fixes.
 - Browser checks cover 320 px and 390 px mobile views, desktop composition, logging, undo, invalid inputs, backdating, exact fractional display, editing, browser back/reload, and cross-tab updates.
 - A disposable backup merge preserved overlapping totals, added a missing day, and downloaded a valid copy of the prior state.
@@ -69,3 +69,5 @@ Manual update checks now stop waiting after 15 seconds, installation failures ha
 Production Browser testing caught an update that activated without reloading: the generated worker did not claim clients, and Workbox's first-visit isUpdate flag missed later controller changes in the same page. Both paths now use guarded native controller handling. A fresh origin updated from index-BpkG-6hb to index-eK_sVXie, retained its 5 g entry, and preserved an 82 kg draft in another tab.
 
 A retained older tab then exposed a missing lazy anatomy bundle after activation. Versioned precaches now keep three activated releases, with a fallback for exact hashed asset URLs. Cleanup ignores a newer installing worker and caches from other app scopes, verified against the actual emitted helper template. An ignored compatibility fixture loaded an earlier release, then opened its muscle bundle and single fiber with the preview server stopped and curl confirming connection refusal. The asset cache is separate from localStorage. A stable source fingerprint and pinned Node 22 types support reproducible generation. The full dependency audit remains at zero vulnerabilities.
+
+The journal month heading now opens a native-select month/year form. It validates four-digit years and prevents future months, while preserving leap-year dates and restoring focus on confirm or cancel. Browser checked the 320 px September header, February 2024's 29 dates, field errors and the production update guard: a pending 2024 choice survived another tab's update, and Reload app stayed disabled until the chooser closed. Select focus styling matches the other controls. Manifest/page descriptions include optional protein, the worker helper has an explicit Nginx 404 route, and script tests are excluded from the container context.
