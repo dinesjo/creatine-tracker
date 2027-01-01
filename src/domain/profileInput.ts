@@ -1,3 +1,4 @@
+import { decimalInput } from "./decimalInput";
 import { isIanaTimeZone, isValidProfile, type Profile } from "./creatine";
 export type ProfileField = "weight" | "target" | "muscle" | "timezone";
 export type ProfileInputs = Record<ProfileField, string>;
@@ -7,22 +8,22 @@ export function validateProfileInputs(
 ):
   | { ok: true; profile: Profile }
   | { ok: false; field: ProfileField; message: string } {
-  const weightKg = Number(inputs.weight),
-    dailyTargetG = Number(inputs.target);
+  const weightKg = decimalInput(inputs.weight),
+    dailyTargetG = decimalInput(inputs.target);
   const skeletalMuscleMassKg =
-    inputs.muscle.trim() === "" ? undefined : Number(inputs.muscle);
+    inputs.muscle.trim() === "" ? undefined : decimalInput(inputs.muscle);
   const timezone = inputs.timezone.trim();
-  if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400)
-    return {
-      ok: false,
-      field: "weight",
-      message: "Enter a body weight between 20 and 400 kg.",
-    };
   if (!Number.isFinite(dailyTargetG) || dailyTargetG < 3 || dailyTargetG > 5)
     return {
       ok: false,
       field: "target",
       message: "Choose a daily goal between 3 and 5 grams.",
+    };
+  if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400)
+    return {
+      ok: false,
+      field: "weight",
+      message: "Enter a body weight between 20 and 400 kg.",
     };
   if (
     skeletalMuscleMassKg !== undefined &&

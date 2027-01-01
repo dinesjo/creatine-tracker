@@ -13,7 +13,7 @@ import {
 import { shiftDateKey, type DoseEntry } from "../domain/creatine";
 import { formatQuantity, formatCalendarDay } from "../domain/format";
 import { Icon } from "./Icon";
-import { Modal } from "./Modal";
+import { Modal, DismissKeyboard } from "./Modal";
 const weekdays = [
   "Monday",
   "Tuesday",
@@ -237,10 +237,7 @@ export function JournalCalendar({
         )}
       </div>
       {active && pickerOpen && (
-        <Modal title="Choose a month" onClose={closePicker}>
-          <p className="modal-intro">
-            Find earlier entries without paging through the calendar.
-          </p>
+        <Modal sheet title="Choose a month" onClose={closePicker}>
           <form
             noValidate
             onSubmit={(event) => {
@@ -265,72 +262,77 @@ export function JournalCalendar({
               closePicker();
             }}
           >
-            <div className="calendar-jump-fields">
-              <div>
-                <label className="field-label" htmlFor="calendar-jump-month">
-                  Month
-                </label>
-                <select
-                  id="calendar-jump-month"
-                  name="month"
-                  data-autofocus="true"
-                  value={pickerMonth}
-                  aria-invalid={pickerError?.field === "month" || undefined}
-                  aria-describedby={
-                    pickerError?.field === "month"
-                      ? "calendar-jump-error"
-                      : undefined
-                  }
-                  onChange={(event) => {
-                    setPickerMonth(event.target.value);
-                    setPickerError(null);
-                  }}
-                >
-                  {Array.from({ length: 12 }, (_, index) => {
-                    const value = String(index + 1).padStart(2, "0");
-                    return (
-                      <option key={value} value={value}>
-                        {formatCalendarDay(`2020-${value}-01`, {
-                          month: "long",
-                        })}
-                      </option>
-                    );
-                  })}
-                </select>
+            <div className="sheet-body">
+              <div className="calendar-jump-fields">
+                <div>
+                  <label className="field-label" htmlFor="calendar-jump-month">
+                    Month
+                  </label>
+                  <select
+                    id="calendar-jump-month"
+                    name="month"
+                    data-autofocus="true"
+                    value={pickerMonth}
+                    aria-invalid={pickerError?.field === "month" || undefined}
+                    aria-describedby={
+                      pickerError?.field === "month"
+                        ? "calendar-jump-error"
+                        : undefined
+                    }
+                    onChange={(event) => {
+                      setPickerMonth(event.target.value);
+                      setPickerError(null);
+                    }}
+                  >
+                    {Array.from({ length: 12 }, (_, index) => {
+                      const value = String(index + 1).padStart(2, "0");
+                      return (
+                        <option key={value} value={value}>
+                          {formatCalendarDay(`2020-${value}-01`, {
+                            month: "long",
+                          })}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="calendar-jump-year">
+                    Year
+                  </label>
+                  <input
+                    id="calendar-jump-year"
+                    name="year"
+                    enterKeyHint="done"
+                    onFocus={(event) => event.currentTarget.select()}
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    max={Number(currentMonth.slice(0, 4))}
+                    step="1"
+                    required
+                    value={pickerYear}
+                    aria-invalid={pickerError?.field === "year" || undefined}
+                    aria-describedby={
+                      pickerError?.field === "year"
+                        ? "calendar-jump-error"
+                        : undefined
+                    }
+                    onChange={(event) => {
+                      setPickerYear(event.target.value);
+                      setPickerError(null);
+                    }}
+                  />
+                </div>
               </div>
-              <div>
-                <label className="field-label" htmlFor="calendar-jump-year">
-                  Year
-                </label>
-                <input
-                  id="calendar-jump-year"
-                  name="year"
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  max={Number(currentMonth.slice(0, 4))}
-                  step="1"
-                  required
-                  value={pickerYear}
-                  aria-invalid={pickerError?.field === "year" || undefined}
-                  aria-describedby={
-                    pickerError?.field === "year"
-                      ? "calendar-jump-error"
-                      : undefined
-                  }
-                  onChange={(event) => {
-                    setPickerYear(event.target.value);
-                    setPickerError(null);
-                  }}
-                />
-              </div>
+              {pickerError && (
+                <p className="form-error" role="alert" id="calendar-jump-error">
+                  {pickerError.text}
+                </p>
+              )}
             </div>
-            {pickerError && (
-              <p className="form-error" role="alert" id="calendar-jump-error">
-                {pickerError.text}
-              </p>
-            )}
             <div className="modal-actions">
+              <DismissKeyboard />
               <button className="button primary" type="submit">
                 Open month <Icon name="arrow" size={18} />
               </button>

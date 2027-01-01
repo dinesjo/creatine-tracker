@@ -56,7 +56,7 @@ npm run preview
 
 ## Checking the mobile experience
 
-With the production preview running, use `python scripts/check_mobile.py` from a Python environment with Playwright and Chromium. It defaults to `http://127.0.0.1:4173/`. Set `CORE_PREVIEW` to use another local preview. The script runs in a fresh browser context with sample entries. It checks portrait and landscape, logging and undo, Journal state across tabs and browser history, the software keyboard using a simulated viewport resize, and offline persistence. For release testing, also check Safari and the installed app on an iPhone with the real keyboard, safe areas, back swipe and system haptics.
+With the production preview running, use `python scripts/check_mobile.py` from a Python environment with Playwright and Chromium. It defaults to `http://127.0.0.1:4173/`. Set `CORE_PREVIEW` to use another local preview. The script runs in a fresh browser context with sample entries. It checks portrait and landscape, logging and undo, Journal state across tabs and browser history, touch scrolling and sheet dismissal, field validation with a simulated keyboard including a panned 155 px landscape viewport, and offline persistence. For another browser engine, install Playwright WebKit with `python -m playwright install webkit` and run `CORE_BROWSER=webkit python scripts/check_mobile.py`. This run serves the production build in `dist` on a temporary loopback port and shuts down that server before testing offline reload. It uses Done to hide the keyboard and skips Chromium-only swipe injection. For release testing, also check Safari and the installed app on an iPhone with the real keyboard, safe areas, back swipe and system haptics.
 
 ## What the estimator means
 
@@ -127,7 +127,9 @@ The guide links NIH athlete protein guidance and shows its population range for 
 
 ## Install and use offline
 
-On phones, Today shows the routine and seven-day journal first. **Explore in 3D** opens the anatomy model. Tap the active tab to return to the top. Switching tabs keeps the scroll position, journal month and Guide sections during that session. Use **Other amount or date** for the entry sheet. Swipe its handle down or use Close to dismiss it. Changed entries ask before discarding.
+On phones, Today shows the routine and seven-day journal first. **Explore in 3D** opens the anatomy model. Tap the active tab to return to the top. Switching tabs keeps the scroll position, journal month and Guide sections during that session. Use **Other amount or date** for the entry sheet. Back closes the current sheet without stepping through tabs. Changed entries ask before discarding.
+
+Sheets open with presets ready. Tap the amount to type, using either a comma or a point for decimals. Save and Close stay in reach above the keyboard. Scroll inside the form to read more. Pull down from the top of the form or drag the header to hide the keyboard first, then pull again to close. In Settings, use the arrows above the keyboard to move between fields, Done to hide the keyboard, or Save to apply changes. A dot on Settings indicates an unsaved draft.
 
 With protein tracking enabled, **+20 g** and **+30 g** log directly and offer Undo. To change a shortcut, use **Add**, enter a whole number of grams, then choose the preset replacement action. The newest choice goes first and the previous first preset moves to second. Presets save immediately as a separate device preference, even if the entry is discarded. Like appearance, they are outside the journal backup.
 
