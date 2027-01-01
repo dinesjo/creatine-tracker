@@ -24,12 +24,14 @@ const weekdays = [
   "Sunday",
 ];
 export function JournalCalendar({
+  active,
   entries,
   todayKey,
   kind,
   onSelect,
   onDialogChange,
 }: {
+  active: boolean;
   entries: DoseEntry[];
   todayKey: string;
   kind: "creatine" | "protein";
@@ -47,6 +49,13 @@ export function JournalCalendar({
     text: string;
   } | null>(null);
   useEffect(() => () => onDialogChange(false), [onDialogChange]);
+  useLayoutEffect(() => {
+    // A dialog in a hidden tab would still make every other tab inert.
+    if (!active && pickerOpen) {
+      setPickerOpen(false);
+      onDialogChange(false);
+    }
+  }, [active, pickerOpen, onDialogChange]);
   function closePicker() {
     setPickerOpen(false);
     onDialogChange(false);
@@ -227,7 +236,7 @@ export function JournalCalendar({
           </button>
         )}
       </div>
-      {pickerOpen && (
+      {active && pickerOpen && (
         <Modal title="Choose a month" onClose={closePicker}>
           <p className="modal-intro">
             Find earlier entries without paging through the calendar.

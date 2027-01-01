@@ -93,7 +93,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Explicit Update sends SKIP_WAITING; claiming triggers the guarded reload.
+        // Guarded activation sends SKIP_WAITING; claiming triggers the guarded reload.
         clientsClaim: true,
         cacheId: appCacheId,
         importScripts: [maintenanceAsset],

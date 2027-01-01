@@ -49,30 +49,57 @@ export function InstallCard({
             {pwa.installError}
           </p>
         )}
-        {pwa.canCheck && (
-          <>
+        {pwa.pending ? (
+          <div role="status">
+            <p>
+              {pwa.canReload
+                ? "A new version is ready."
+                : "Finish editing and save temporary entries before updating."}
+            </p>
             <button
               type="button"
-              className="text-button check-update"
-              disabled={pwa.checkStatus === "checking" || pwa.offline}
-              onClick={() => void pwa.check()}
+              className="button secondary"
+              disabled={!pwa.canReload || pwa.updating}
+              onClick={() => void pwa.update()}
             >
-              {pwa.checkStatus === "checking"
-                ? "Checking…"
-                : "Check for updates"}
-              <Icon name="rotate" size={15} />
+              {pwa.updating
+                ? "Updating…"
+                : pwa.reloadRequired
+                  ? "Reload app"
+                  : "Update app"}
             </button>
-            {pwa.checkStatus === "checked" && (
-              <p className="install-help" role="status">
-                Update check complete. New versions appear above when ready.
+            {pwa.updateError && (
+              <p className="form-error" role="alert">
+                {pwa.updateError}
               </p>
             )}
-            {pwa.checkStatus === "failed" && (
-              <p className="install-help" role="status">
-                Couldn’t check for updates. Try again when connected.
-              </p>
-            )}
-          </>
+          </div>
+        ) : (
+          pwa.canCheck && (
+            <>
+              <button
+                type="button"
+                className="text-button check-update"
+                disabled={pwa.checkStatus === "checking" || pwa.offline}
+                onClick={() => void pwa.check()}
+              >
+                {pwa.checkStatus === "checking"
+                  ? "Checking…"
+                  : "Check for updates"}
+                <Icon name="rotate" size={15} />
+              </button>
+              {pwa.checkStatus === "checked" && (
+                <p className="install-help" role="status">
+                  Update check complete. New versions appear here when ready.
+                </p>
+              )}
+              {pwa.checkStatus === "failed" && (
+                <p className="install-help" role="status">
+                  Couldn’t check for updates. Try again when connected.
+                </p>
+              )}
+            </>
+          )
         )}
       </div>
     </section>
