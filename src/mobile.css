@@ -92,9 +92,7 @@
   .dose-presets button:active {
     transform: scale(0.97);
   }
-  .mobile-nav button[aria-current="page"] {
-    background: var(--selected);
-  }
+
   .app-footer {
     padding-bottom: calc(var(--nav-room) + 20px);
   }
@@ -220,7 +218,6 @@
   }
   .log-sheet[data-dragging] {
     transition: none;
-    animation: none;
   }
   .sheet-grip {
     display: grid;
@@ -250,9 +247,11 @@
     min-height: 0;
   }
   .sheet-body {
+    min-height: 0;
+    overflow-anchor: none;
     padding: 0 var(--dialog-inset) 10px;
     overflow: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior-y: none;
     scroll-padding: 8px;
   }
   .log-sheet .modal-intro {
@@ -300,7 +299,7 @@
     display: none;
   }
   :root[data-keyboard] .toast {
-    bottom: calc(var(--keyboard-inset) + 6px);
+    visibility: hidden;
   }
   :root[data-keyboard] .log-sheet .modal-actions {
     padding-block: 6px;
@@ -391,11 +390,13 @@
     padding-bottom: 0;
   }
   .log-sheet .modal-actions {
-    padding-block: 5px;
+    padding-block: 5px max(5px, env(safe-area-inset-bottom));
   }
   .log-sheet .modal-footnote {
     margin: 2px 0;
   }
+}
+@media (min-width: 560px) and (max-height: 600px) {
   :root[data-keyboard] .log-sheet .modal-heading {
     position: absolute;
     right: 4px;
@@ -468,6 +469,398 @@
     min-height: 44px;
   }
   :root[data-keyboard] .update-notice {
+    display: none;
+  }
+}
+
+/* Input and dismissal controls */
+.field-bar,
+.keyboard-done,
+.log-sheet[data-confirming] > form {
+  display: none;
+}
+.discard-options {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+.discard-options p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.discard-options .text-button {
+  color: var(--error);
+  min-height: 44px;
+  justify-content: center;
+}
+.settings-row:has(.form-error) {
+  flex-wrap: wrap;
+}
+.settings-row p.form-error {
+  color: var(--error);
+  grid-column: 1/-1;
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+@media (max-width: 480px) {
+  .settings-row:not(.timezone-row):has(.form-error) p:not(.form-error) {
+    grid-row: 3;
+  }
+}
+@media (max-width: 700px), (pointer: coarse) and (max-height: 600px) {
+  .mobile-nav {
+    isolation: isolate;
+  }
+  .mobile-nav:before {
+    content: "";
+    position: absolute;
+    inset: 5px auto 5px 5px;
+    width: calc((100% - 10px) / 4);
+    background: var(--selected);
+    border-radius: 36px;
+    z-index: -1;
+    transform: translateX(calc(var(--tab) * 100%));
+    transition: transform 0.23s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .mobile-nav button[aria-current="page"] {
+    background: transparent;
+  }
+  .calendar-heading .icon-button,
+  .journal-list .icon-button {
+    width: 44px;
+    min-width: 44px;
+  }
+  .journal-calendar {
+    border-spacing: 1px 3px;
+  }
+  .calendar-card {
+    padding-inline: 16px;
+  }
+  .settings-card,
+  .protein-settings {
+    padding: 20px;
+  }
+  .settings-row {
+    padding: 14px 0;
+  }
+  .settings-form .settings-actions {
+    margin-top: 16px;
+  }
+  .settings-actions .button {
+    width: 100%;
+    border-radius: 26px;
+  }
+  .settings-actions .text-button {
+    min-height: 44px;
+    margin-inline: auto;
+  }
+  .settings-row .input-unit:focus-within,
+  .amount-input:focus-within {
+    border-color: var(--green);
+  }
+  .settings-row .input-unit:focus-within {
+    box-shadow: 0 0 0 2px var(--selected);
+  }
+  .settings-row .input-unit input:focus-visible,
+  .amount-input input:focus-visible {
+    outline: none;
+  }
+  .settings-row :is(input, select) {
+    scroll-margin-block: 12px;
+  }
+  .settings-row label {
+    font-size: 14px;
+  }
+  .settings-row .input-unit {
+    min-height: 46px;
+  }
+  .log-sheet .discard-options {
+    padding: 12px var(--dialog-inset) max(env(safe-area-inset-bottom), 14px);
+    overflow: auto;
+  }
+  .log-sheet .discard-options .button {
+    border-radius: 26px;
+  }
+  .log-sheet .calendar-jump-fields {
+    margin: 8px 0;
+  }
+  .log-sheet .field-error {
+    scroll-margin: 8px;
+  }
+  .log-sheet .modal-heading button {
+    flex: none;
+  }
+  .log-sheet .modal-heading {
+    gap: 8px;
+  }
+  .log-sheet .modal-heading h2 {
+    margin-right: auto;
+  }
+  :root[data-keyboard] .keyboard-done {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+    border-radius: 22px;
+    background: var(--selected-soft);
+    font-weight: 600;
+    min-height: 44px;
+  }
+  :root[data-keyboard] .log-sheet .modal-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  :root[data-keyboard] .log-sheet .modal-actions .button {
+    flex: 1;
+  }
+  :root[data-keyboard] .settings-view form:focus-within .field-bar {
+    position: fixed;
+    inset: auto 0 var(--keyboard-inset);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 54px;
+    padding: 4px max(12px, env(safe-area-inset-right)) 4px
+      max(12px, env(safe-area-inset-left));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    z-index: 32;
+  }
+  .field-bar .icon-button:first-child svg {
+    transform: rotate(180deg);
+  }
+  .field-bar .text-button {
+    margin-left: auto;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .field-bar .button {
+    min-height: 44px;
+    padding: 8px 24px;
+    border-radius: 24px;
+  }
+  :root[data-keyboard] .log-sheet[data-confirming] {
+    overflow: auto;
+  }
+  :root[data-keyboard] .log-sheet[data-confirming] .modal-heading {
+    position: static;
+    padding: 0 16px;
+  }
+  :root[data-keyboard] .log-sheet[data-confirming] .modal-heading h2 {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
+}
+
+:root[data-modal] {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+@media (max-width: 700px), (pointer: coarse) and (max-height: 600px) {
+  .preferences-notice {
+    display: none;
+  }
+  .draft-dot {
+    display: inline-block;
+    margin-left: 4px;
+    width: 7px;
+    height: 7px;
+    background: var(--green);
+    border-radius: 50%;
+  }
+  .sheet-header {
+    flex: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+  }
+  .entry-form .sheet-body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 16px;
+    align-content: start;
+  }
+  .entry-form .sheet-body > * {
+    grid-column: 1/-1;
+  }
+  .entry-form .sheet-body label[for="dose-date"] {
+    grid-column: 1;
+    align-self: center;
+    margin: 0;
+  }
+  .entry-form .sheet-body .date-input {
+    grid-column: 2;
+  }
+  /* Reserve the space used by the progress preview or preset shortcut,
+     so changing the amount doesn't move the controls under a finger. */
+  :root:not([data-keyboard]) .entry-feedback {
+    display: flow-root;
+    min-height: 44px;
+  }
+  .entry-feedback:has(.caution) .dose-preview {
+    display: none;
+  }
+  .entry-feedback .caution {
+    margin-top: 4px;
+  }
+  .log-sheet .pin-amount:not(:empty) {
+    margin: 0;
+  }
+  .log-sheet .amount-input input {
+    min-width: 0;
+    letter-spacing: -0.04em;
+  }
+  :root[data-keyboard] .log-sheet:has(.entry-form):not([data-confirming]) {
+    height: min(390px, var(--visible-height));
+  }
+  :root[data-keyboard] .entry-form,
+  :root[data-keyboard] .entry-form .sheet-body {
+    flex: 1;
+  }
+  :root[data-keyboard] .log-sheet :is(.modal-intro, .dose-preview) {
+    display: none;
+  }
+  :root[data-keyboard] .log-sheet .amount-input {
+    padding: 0;
+  }
+  :root[data-keyboard] .log-sheet .dose-presets {
+    margin-bottom: 10px;
+  }
+  :root[data-keyboard] .log-sheet .form-error {
+    margin: 0 0 6px;
+    scroll-margin: 0;
+  }
+  :root[data-keyboard] .sheet-grip {
+    height: 18px;
+  }
+  :root[data-keyboard] .log-sheet .modal-heading h2 {
+    font-size: 23px;
+  }
+  :root[data-keyboard] .log-sheet .sheet-body {
+    padding-bottom: 4px;
+  }
+  :root[data-keyboard] .log-sheet .amount-input input {
+    height: 44px;
+    font-size: 34px;
+  }
+  :root[data-keyboard] .settings-row:has(.form-error) {
+    row-gap: 2px;
+  }
+  :root[data-keyboard] .settings-row .form-error {
+    line-height: 1.3;
+  }
+  :root[data-short-keyboard] .entry-form label[for="dose-amount"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :root[data-short-keyboard] .entry-form .amount-input,
+  :root[data-short-keyboard] .entry-form .dose-presets {
+    margin-bottom: 6px;
+  }
+}
+@media (min-width: 560px) and (max-height: 600px) and (pointer: coarse),
+  (min-width: 560px) and (max-width: 700px) and (max-height: 600px) {
+  /* Keep the same three columns as the keyboard moves. The title and
+     labels give way to the controls when only a single row fits. */
+  .log-sheet[open] {
+    max-width: min(
+      720px,
+      calc(
+        100% - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))
+      )
+    );
+  }
+  .entry-form .sheet-body {
+    --fields-row: 3;
+    grid-template-columns: minmax(0, 1fr) minmax(136px, 1fr) minmax(
+        170px,
+        1.1fr
+      );
+    column-gap: 12px;
+  }
+  .entry-form .sheet-body .modal-intro {
+    grid-row: 1;
+  }
+  .entry-form .date-help {
+    text-align: right;
+  }
+  .entry-form .sheet-body label[for="dose-amount"] {
+    grid-area: 2/1/3/3;
+  }
+  .entry-form .sheet-body label[for="dose-date"] {
+    grid-area: 2/3;
+    margin-bottom: 6px;
+  }
+  .entry-form .sheet-body .amount-input {
+    grid-area: var(--fields-row) / 1;
+    margin: 0;
+    padding: 0;
+    align-items: center;
+  }
+  .entry-form .sheet-body .amount-input input {
+    height: 44px;
+    font-size: 34px;
+  }
+  .entry-form .sheet-body .dose-presets {
+    grid-area: var(--fields-row) / 2;
+    margin: 0;
+  }
+  .entry-form .sheet-body .date-input {
+    grid-area: var(--fields-row) / 3;
+    min-height: 44px;
+    height: 44px;
+  }
+  :root[data-keyboard] .entry-form .sheet-body {
+    --fields-row: 1;
+  }
+  :root[data-keyboard] .entry-form .sheet-body .field-label,
+  :root[data-short-keyboard] .log-sheet .calendar-jump-fields .field-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :root[data-short-keyboard] .log-sheet .calendar-jump-fields {
+    margin: 0;
+  }
+  :root[data-short-keyboard] .calendar-jump-fields :is(input, select) {
+    min-height: 44px;
+    height: 44px;
+  }
+  .entry-form .sheet-body > .form-error {
+    grid-row: calc(var(--fields-row) + 1);
+  }
+  :root[data-short-keyboard] .log-sheet .form-error {
+    margin: 2px 0 0;
+    line-height: 1.3;
+  }
+  :root[data-short-keyboard] .log-sheet .modal-actions {
+    padding-block: 3px;
+  }
+  :root[data-short-keyboard] .log-sheet .modal-actions .button {
+    min-height: 44px;
+  }
+  :root[data-short-keyboard] .log-sheet[data-confirming] .discard-options {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding-block: 4px;
+  }
+  :root[data-short-keyboard] .discard-options button {
+    flex: 1;
+  }
+  :root[data-short-keyboard] .discard-options p {
     display: none;
   }
 }

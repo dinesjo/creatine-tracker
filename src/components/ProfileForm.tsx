@@ -1,3 +1,5 @@
+import { FieldBar, nextField } from "./FieldBar";
+import { isPhoneLayout } from "../browser/phone";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Profile } from "../domain/creatine";
 import {
@@ -108,13 +110,22 @@ export function ProfileForm({
   function described(field: ProfileField) {
     return `${field}-help${error?.field === field ? " profile-form-error" : ""}`;
   }
+  function fieldError(field: ProfileField) {
+    return (
+      error?.field === field && (
+        <p role="alert" className="form-error" id="profile-form-error">
+          {error.message}
+        </p>
+      )
+    );
+  }
   function discard() {
     baseline.current = savedValues;
     setValues(savedValues);
     setError(null);
     setSaveError("");
     setExternalChange(false);
-    document.getElementById("target")?.focus();
+    if (!isPhoneLayout()) document.getElementById("target")?.focus();
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -130,6 +141,11 @@ export function ProfileForm({
       document.getElementById(result.field)?.focus();
       return;
     }
+    if (
+      event.currentTarget.contains(document.activeElement) &&
+      document.activeElement instanceof HTMLInputElement
+    )
+      document.activeElement.blur();
     try {
       await onSave(result.profile);
     } catch (reason) {
@@ -157,6 +173,7 @@ export function ProfileForm({
     <form
       onSubmit={submit}
       className="settings-form"
+      onKeyDown={nextField}
       noValidate
       aria-busy={saving}
     >
@@ -188,11 +205,11 @@ export function ProfileForm({
             id="target"
             name="target"
             disabled={saving}
-            type="number"
-            min="3"
-            max="5"
-            step="0.1"
+            type="text"
+            autoComplete="off"
+            enterKeyHint="next"
             inputMode="decimal"
+            onFocus={(event) => event.currentTarget.select()}
             required
             value={values.target}
             onChange={(e) => change("target", e.target.value)}
@@ -201,6 +218,7 @@ export function ProfileForm({
           />
           <span>g</span>
         </div>
+        {fieldError("target")}
       </div>
       <div className="settings-row">
         <div>
@@ -215,11 +233,11 @@ export function ProfileForm({
             id="weight"
             name="weight"
             disabled={saving}
-            type="number"
-            min="20"
-            max="400"
-            step="0.1"
+            type="text"
+            autoComplete="off"
+            enterKeyHint="next"
             inputMode="decimal"
+            onFocus={(event) => event.currentTarget.select()}
             required
             value={values.weight}
             onChange={(e) => change("weight", e.target.value)}
@@ -228,6 +246,7 @@ export function ProfileForm({
           />
           <span>kg</span>
         </div>
+        {fieldError("weight")}
       </div>
       <div className="settings-row">
         <div>
@@ -243,11 +262,11 @@ export function ProfileForm({
             id="muscle"
             name="muscle"
             disabled={saving}
-            type="number"
-            min="5"
-            max="100"
-            step="0.1"
+            type="text"
+            autoComplete="off"
+            enterKeyHint="next"
             inputMode="decimal"
+            onFocus={(event) => event.currentTarget.select()}
             value={values.muscle}
             placeholder="—"
             onChange={(e) => change("muscle", e.target.value)}
@@ -256,6 +275,7 @@ export function ProfileForm({
           />
           <span>kg</span>
         </div>
+        {fieldError("muscle")}
       </div>
       <div className="settings-row timezone-row">
         <div>
@@ -269,6 +289,10 @@ export function ProfileForm({
           name="timezone"
           disabled={saving}
           list="timezones"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="done"
           required
           value={values.timezone}
           onChange={(e) => change("timezone", e.target.value)}
@@ -282,12 +306,9 @@ export function ProfileForm({
             </option>
           ))}
         </datalist>
+        {fieldError("timezone")}
       </div>
-      {error && (
-        <p role="alert" className="form-error" id="profile-form-error">
-          {error.message}
-        </p>
-      )}
+
       {saveError && (
         <p role="alert" className="form-error">
           {saveError}
@@ -315,6 +336,7 @@ export function ProfileForm({
           closing the app.
         </p>
       )}
+      <FieldBar />
     </form>
   );
 }

@@ -1,3 +1,5 @@
+import { isPhoneLayout } from "./browser/phone";
+import { decimalInput } from "./domain/decimalInput";
 import {
   useMemo,
   useRef,
@@ -17,7 +19,7 @@ import { useTracker } from "./hooks/useTracker";
 import { useLiveNow, useReducedMotion } from "./hooks/usePreferences";
 import { CoreMark, Icon } from "./components/Icon";
 import { ProfileForm } from "./components/ProfileForm";
-import { Modal } from "./components/Modal";
+import { Modal, DismissKeyboard } from "./components/Modal";
 import { DataTools } from "./components/DataTools";
 import { mergeBackup, createBackup, downloadText } from "./storage/backup";
 import { useNavigation, type View } from "./hooks/useNavigation";
@@ -160,7 +162,6 @@ export default function App() {
     [tracker.doses, tracker.proteinDoses, journalKind],
   );
   useEffect(() => {
-    // A native back/forward gesture can change the underlying tab during a draft.
     if (view === "history") setJournalVisited(true);
     if (view === "guide") setGuideVisited(true);
     setBackupDirty(false);
@@ -202,9 +203,7 @@ export default function App() {
   function navigate(next: View) {
     changeView(next);
 
-    requestAnimationFrame(() =>
-      mainRef.current?.focus({ preventScroll: true }),
-    );
+    mainRef.current?.focus({ preventScroll: true });
   }
   function openLog(date = estimate.todayKey, kind: LogKind = "creatine") {
     setLogKind(kind);
@@ -394,9 +393,10 @@ export default function App() {
   const destinationTotal = logDate
     ? journalTotal(tracker, logKind, logDate)
     : 0;
+  const enteredGrams = decimalInput(amount);
   const preview = useMemo(() => {
     if (logKind === "protein") return null;
-    const grams = Number(amount);
+    const grams = enteredGrams;
     if (
       !logDate ||
       !isDateKey(logDate) ||
@@ -422,7 +422,7 @@ export default function App() {
     } catch {
       return null;
     }
-  }, [amount, logDate, tracker, now, estimate, editing, logKind]);
+  }, [enteredGrams, logDate, tracker, now, estimate, editing, logKind]);
   return (
     <div
       className="app-shell"
@@ -1049,7 +1049,15 @@ export default function App() {
           </span>
         </footer>
       </main>
-      <nav className="mobile-nav" aria-label="Mobile navigation">
+      <nav
+        className="mobile-nav"
+        aria-label="Mobile navigation"
+        style={
+          {
+            "--tab": navigation.findIndex((item) => item.id === view),
+          } as CSSProperties
+        }
+      >
         {navigation.map((item) => (
           <button
             type="button"
@@ -1061,7 +1069,16 @@ export default function App() {
             }}
           >
             <Icon name={item.id} size={21} />
-            <span>{item.name}</span>
+            <span>
+              {item.name}
+              {item.id === "settings" && (profileDirty || proteinDirty) && (
+                <span
+                  className="draft-dot"
+                  aria-label="Unsaved changes"
+                  role="img"
+                />
+              )}
+            </span>
           </button>
         ))}
       </nav>
@@ -1114,27 +1131,26 @@ export default function App() {
                 : "Log creatine"
           }
           sheet
+          busy={saving}
+          dirty={
+            original.current.date !== logDate ||
+            original.current.amount !== amount
+          }
           onClose={() => {
-            if (saving) return;
-            if (
-              (original.current.date !== logDate ||
-                original.current.amount !== amount) &&
-              !window.confirm("Discard your changes to this entry?")
-            )
-              return;
             setLogDate(null);
             setEditing(null);
             setError("");
           }}
         >
           <form
+            className="entry-form"
             onSubmit={(event) => {
               event.preventDefault();
               // Read the actual form values as well as maintaining controlled
               // state: native date pickers and autofill can update before React.
               const values = new FormData(event.currentTarget);
               commitDose(
-                Number(values.get("amount")),
+                decimalInput(String(values.get("amount") ?? "")),
                 String(values.get("date") ?? ""),
                 logKind,
               );
@@ -1160,13 +1176,20 @@ export default function App() {
                   id="dose-amount"
                   name="amount"
                   enterKeyHint="done"
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      !event.nativeEvent.isComposing &&
+                      isPhoneLayout()
+                    ) {
+                      event.preventDefault();
+                      event.currentTarget.blur();
+                    }
+                  }}
                   onFocus={(event) => event.currentTarget.select()}
                   data-autofocus="true"
-                  autoFocus
-                  type="number"
-                  min="0"
-                  max={logKind === "protein" ? "500" : editing ? "100" : "50"}
-                  step="any"
+                  type="text"
+                  autoComplete="off"
                   required
                   disabled={saving}
                   inputMode="decimal"
@@ -1208,7 +1231,8 @@ export default function App() {
                     <button
                       type="button"
                       key={grams}
-                      aria-pressed={Number(amount) === grams}
+                      onMouseDown={(event) => event.preventDefault()}
+                      aria-pressed={enteredGrams === grams}
                       disabled={saving}
                       onClick={() => {
                         setAmount(String(grams));
@@ -1223,9 +1247,6 @@ export default function App() {
                   ),
                 )}
               </div>
-              {logKind === "protein" && !editing && (
-                <ProteinPresets amount={Number(amount)} preferences={presets} />
-              )}
               <label className="field-label" htmlFor="dose-date">
                 Date
               </label>
@@ -1276,38 +1297,44 @@ export default function App() {
                   The record on {formatDateKey(editing.dateKey, "en-GB")} will
                   be moved.
                   {destinationTotal > 0
-                    ? ` This date already has ${number(destinationTotal)} g. Your new amount will be added${Number.isFinite(Number(amount)) && Number(amount) > 0 ? `, making ${number(destinationTotal + Number(amount))} g` : ""}.`
+                    ? ` This date already has ${number(destinationTotal)} g. Your new amount will be added${Number.isFinite(enteredGrams) && enteredGrams > 0 ? `, making ${number(destinationTotal + enteredGrams)} g` : ""}.`
                     : " The original date will become unrecorded."}
                 </p>
               )}
-              {preview && Number(amount) >= 3 && (
-                <div className="dose-preview">
-                  <span>Protocol progress after this entry</span>
-                  <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
-                </div>
-              )}
-              {logKind === "creatine" &&
-                (editing && !movingEntry
-                  ? Number(amount)
-                  : Number(amount) + destinationTotal) >
-                  estimate.loadingReferenceGPerDay + 1e-9 && (
-                  <p className="caution">
-                    Above the model’s loading reference. Added effect is capped;
-                    check your amount.
+              <div className="entry-feedback">
+                {logKind === "protein" && !editing && (
+                  <ProteinPresets amount={enteredGrams} preferences={presets} />
+                )}
+                {preview && enteredGrams >= 3 && (
+                  <div className="dose-preview">
+                    <span>Protocol progress after this entry</span>
+                    <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
+                  </div>
+                )}
+                {logKind === "creatine" &&
+                  (editing && !movingEntry
+                    ? enteredGrams
+                    : enteredGrams + destinationTotal) >
+                    estimate.loadingReferenceGPerDay + 1e-9 && (
+                    <p className="caution">
+                      Above the model’s loading reference. Added effect is
+                      capped; check your amount.
+                    </p>
+                  )}
+                {error && errorField === "entry" && (
+                  <p
+                    className="form-error"
+                    role="alert"
+                    id="dose-form-error"
+                    tabIndex={-1}
+                  >
+                    {error}
                   </p>
                 )}
-              {error && errorField === "entry" && (
-                <p
-                  className="form-error"
-                  role="alert"
-                  id="dose-form-error"
-                  tabIndex={-1}
-                >
-                  {error}
-                </p>
-              )}
+              </div>
             </div>
             <div className="modal-actions">
+              <DismissKeyboard />
               <button
                 className="button primary"
                 type="submit"

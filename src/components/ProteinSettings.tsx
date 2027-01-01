@@ -1,3 +1,6 @@
+import { FieldBar } from "./FieldBar";
+import { isPhoneLayout } from "../browser/phone";
+import { decimalInput } from "../domain/decimalInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Profile } from "../domain/creatine";
 import { DEFAULT_PROTEIN_GOAL_G } from "../domain/protein";
@@ -20,7 +23,7 @@ export function ProteinSettings({
   const savedGoal = profile.protein?.dailyTargetG ?? DEFAULT_PROTEIN_GOAL_G;
   const [goal, setGoal] = useState(String(savedGoal)),
     [error, setError] = useState("");
-  const target = Number(goal);
+  const target = decimalInput(goal);
   const goalIsValid = Number.isFinite(target) && target >= 20 && target <= 500;
   const previousGoal = useRef(String(savedGoal));
   const [externalChange, setExternalChange] = useState(false);
@@ -30,7 +33,7 @@ export function ProteinSettings({
     setGoal(String(savedGoal));
     setError("");
     setExternalChange(false);
-    document.getElementById("protein-goal")?.focus();
+    if (!isPhoneLayout()) document.getElementById("protein-goal")?.focus();
   }
   useEffect(() => {
     const incoming = String(savedGoal);
@@ -52,14 +55,19 @@ export function ProteinSettings({
   }, [enabled, goal, savedGoal, onDirtyChange]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const amount = Number(
-      new FormData(event.currentTarget).get("protein-goal"),
+    const amount = decimalInput(
+      String(new FormData(event.currentTarget).get("protein-goal") ?? ""),
     );
     if (!Number.isFinite(amount) || amount < 20 || amount > 500) {
       setError("Choose a protein goal between 20 and 500 grams.");
       document.getElementById("protein-goal")?.focus();
       return;
     }
+    if (
+      event.currentTarget.contains(document.activeElement) &&
+      document.activeElement instanceof HTMLInputElement
+    )
+      document.activeElement.blur();
     try {
       await onChange({ enabled, dailyTargetG: amount });
     } catch (reason) {
@@ -140,11 +148,11 @@ export function ProteinSettings({
                 id="protein-goal"
                 name="protein-goal"
                 disabled={saving}
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min="20"
-                max="500"
-                step="1"
+                onFocus={(event) => event.currentTarget.select()}
+                autoComplete="off"
+                enterKeyHint="done"
                 required
                 value={goal}
                 onChange={(event) => {
@@ -156,6 +164,11 @@ export function ProteinSettings({
               />
               <span>g</span>
             </div>
+            {error && (
+              <p className="form-error" role="alert" id="protein-goal-error">
+                {error}
+              </p>
+            )}
           </div>
           {goalIsValid && (
             <p className="protein-goal-context" id="protein-goal-context">
@@ -165,11 +178,6 @@ export function ProteinSettings({
               )}{" "}
               g/kg at the current {formatQuantity(profile.weightKg)} kg profile.
               Your goal stays manually chosen.
-            </p>
-          )}
-          {error && (
-            <p className="form-error" role="alert" id="protein-goal-error">
-              {error}
             </p>
           )}
           <div className="settings-actions">
@@ -198,6 +206,7 @@ export function ProteinSettings({
               after closing the app.
             </p>
           )}
+          <FieldBar single />
         </form>
       )}
       <p className="protein-setting-note">
