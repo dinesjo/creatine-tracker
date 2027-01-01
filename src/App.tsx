@@ -21,6 +21,9 @@ import { Modal } from "./components/Modal";
 import { DataTools } from "./components/DataTools";
 import { mergeBackup, createBackup, downloadText } from "./storage/backup";
 import { useNavigation, type View } from "./hooks/useNavigation";
+import { useKeyboardViewport } from "./hooks/useKeyboardViewport";
+import { ProteinPresets, useProteinPresets } from "./components/ProteinPresets";
+import { tapFeedback } from "./browser/feedback";
 import { usePwa } from "./hooks/usePwa";
 import { InstallCard } from "./components/InstallCard";
 import { AnatomyPreview } from "./components/AnatomyPreview";
@@ -70,6 +73,12 @@ export default function App() {
     [tracker, now],
   );
   const { view, navigate: changeView } = useNavigation();
+  useKeyboardViewport();
+  const presets = useProteinPresets();
+  const original = useRef({ date: "", amount: "" });
+  const [exploring, setExploring] = useState(false);
+  const [journalVisited, setJournalVisited] = useState(view === "history");
+  const [guideVisited, setGuideVisited] = useState(view === "guide");
   const [logDate, setLogDate] = useState<string | null>(null);
   const [logKind, setLogKind] = useState<LogKind>("creatine");
   const [journalKind, setJournalKind] = useState<LogKind>("creatine");
@@ -100,6 +109,7 @@ export default function App() {
   const toastReturnFocus = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const pwa = usePwa({
+    canAutoUpdate: view === "today" && !message && storageStatus === "saved",
     canReload:
       !memoryDirty &&
       !saving &&
@@ -150,9 +160,9 @@ export default function App() {
     [tracker.doses, tracker.proteinDoses, journalKind],
   );
   useEffect(() => {
-    setLogDate(null);
-    setEditing(null);
-    setError("");
+    // A native back/forward gesture can change the underlying tab during a draft.
+    if (view === "history") setJournalVisited(true);
+    if (view === "guide") setGuideVisited(true);
     setBackupDirty(false);
     if (view === "settings") setSettingsVisited(true);
   }, [view]);
@@ -191,7 +201,7 @@ export default function App() {
   }
   function navigate(next: View) {
     changeView(next);
-    window.scrollTo({ top: 0, behavior: "instant" });
+
     requestAnimationFrame(() =>
       mainRef.current?.focus({ preventScroll: true }),
     );
@@ -201,7 +211,11 @@ export default function App() {
     setEditing(null);
     setLogDate(date);
     setDateChosen(date !== estimate.todayKey);
-    setAmount(kind === "protein" ? "" : String(tracker.profile.dailyTargetG));
+    original.current = {
+      date,
+      amount: kind === "protein" ? "" : String(tracker.profile.dailyTargetG),
+    };
+    setAmount(original.current.amount);
     setError("");
   }
   function openEdit(
@@ -213,6 +227,7 @@ export default function App() {
     setEditing({ dateKey, before: grams });
     setLogDate(dateKey);
     setDateChosen(true);
+    original.current = { date: dateKey, amount: String(grams) };
     setAmount(String(grams));
     setError("");
   }
@@ -271,6 +286,7 @@ export default function App() {
         return next;
       });
       setLogDate(null);
+      tapFeedback();
       setError("");
       notify(
         editing && editing.dateKey !== date
@@ -282,6 +298,13 @@ export default function App() {
       return true;
     } catch (reason) {
       setErrorField("entry");
+      if (!logDate && kind === "protein") {
+        notify(
+          reason instanceof Error ? reason.message : "Could not log protein.",
+          { tone: "error" },
+        );
+        return false;
+      }
       setError(
         reason instanceof Error ? reason.message : "Could not log the dose.",
       );
@@ -456,6 +479,9 @@ export default function App() {
           <small>g / day</small>
         </button>
       </header>
+      <div className="compact-title" aria-hidden="true">
+        {navigation.find((item) => item.id === view)?.name}
+      </div>
       <main id="main" ref={mainRef} tabIndex={-1}>
         {view !== "settings" && (profileDirty || proteinDirty) && (
           <div className="preferences-notice" role="status">
@@ -475,38 +501,22 @@ export default function App() {
               : "You’re offline. Export a backup to keep temporary entries."}
           </p>
         )}
-        {pwa.needRefresh && (
-          <div className="update-notice" role="status">
+        {pwa.needRefresh && !message && view !== "settings" && (
+          <div
+            className="update-notice"
+            role="status"
+            onFocusCapture={pwa.keepNotice}
+          >
             <div>
               <strong>
                 {pwa.reloadRequired
                   ? "Reload to use the new version."
                   : "A new version of Core is available."}
               </strong>
-              <p>
-                {memoryDirty
-                  ? "Save your temporary tracker before updating."
-                  : profileDirty ||
-                      proteinDirty ||
-                      backupDirty ||
-                      calendarDirty ||
-                      logDate !== null
-                    ? "Save or close your unfinished edits before updating."
-                    : "Your saved journal will be kept when you update."}
-              </p>
             </div>
             <button
               className="button primary small"
-              disabled={
-                pwa.updating ||
-                memoryDirty ||
-                saving ||
-                profileDirty ||
-                proteinDirty ||
-                backupDirty ||
-                calendarDirty ||
-                logDate !== null
-              }
+              disabled={pwa.updating}
               onClick={() => void pwa.update()}
             >
               {pwa.updating
@@ -649,7 +659,7 @@ export default function App() {
                   ? "Grounded in evidence"
                   : "Make it yours"}
           </p>
-          <h1>
+          <h1 className="desktop-title">
             {view === "today"
               ? "Your daily routine."
               : view === "history"
@@ -659,6 +669,15 @@ export default function App() {
                     ? "Understand your routine."
                     : "Understand creatine."
                   : "Your preferences."}
+          </h1>
+          <h1 className="mobile-title">
+            {view === "today"
+              ? complete &&
+                (!proteinEnabled ||
+                  proteinToday >= tracker.profile.protein!.dailyTargetG)
+                ? "All done for today."
+                : "Today’s routine."
+              : navigation.find((item) => item.id === view)?.name}
           </h1>
           <p>
             {view === "today"
@@ -757,6 +776,11 @@ export default function App() {
                 {proteinEnabled && (
                   <ProteinCard
                     total={proteinToday}
+                    presets={presets.presets}
+                    saving={saving}
+                    onQuickLog={(grams) =>
+                      void commitDose(grams, estimate.todayKey, "protein")
+                    }
                     goal={tracker.profile.protein!.dailyTargetG}
                     onLog={() => openLog(estimate.todayKey, "protein")}
                   />
@@ -787,10 +811,20 @@ export default function App() {
                     <Icon name="guide" />
                   </button>
                 </div>
-                <AnatomyPreview reducedMotion={reducedMotion} />
-                <div className="anatomy-caption">
-                  <span>Schematic anatomy · not to scale</span>
-                  <span>Drag to explore</span>
+                <button
+                  className="button secondary explore-toggle"
+                  aria-expanded={exploring}
+                  aria-controls="muscle-view"
+                  onClick={() => setExploring(!exploring)}
+                >
+                  {exploring ? "Close 3D view" : "Explore in 3D"}
+                </button>
+                <div id="muscle-view">
+                  <AnatomyPreview reducedMotion={reducedMotion} />
+                  <div className="anatomy-caption">
+                    <span>Schematic anatomy · not to scale</span>
+                    <span>Drag to explore</span>
+                  </div>
                 </div>
                 <div className="model-progress">
                   <div>
@@ -845,8 +879,8 @@ export default function App() {
             </button>
           </>
         )}
-        {view === "history" && (
-          <>
+        {(view === "history" || journalVisited) && (
+          <div hidden={view !== "history"}>
             {(proteinEnabled || Boolean(tracker.proteinDoses?.length)) && (
               <div
                 className="journal-tabs"
@@ -869,6 +903,7 @@ export default function App() {
             )}
             <div className="journal-layout">
               <JournalCalendar
+                active={view === "history"}
                 entries={entries}
                 todayKey={estimate.todayKey}
                 kind={journalKind}
@@ -889,9 +924,13 @@ export default function App() {
                 onRemove={(date) => remove(date, journalKind)}
               />
             </div>
-          </>
+          </div>
         )}
-        {view === "guide" && <Guide tracker={tracker} />}
+        {(view === "guide" || guideVisited) && (
+          <div hidden={view !== "guide"}>
+            <Guide tracker={tracker} />
+          </div>
+        )}
         {(view === "settings" || settingsVisited) && (
           <div className="settings-view" hidden={view !== "settings"}>
             <div className="settings-layout">
@@ -1016,7 +1055,10 @@ export default function App() {
             type="button"
             key={item.id}
             aria-current={view === item.id ? "page" : undefined}
-            onClick={() => navigate(item.id)}
+            onClick={() => {
+              if (view !== item.id) tapFeedback();
+              navigate(item.id);
+            }}
           >
             <Icon name={item.id} size={21} />
             <span>{item.name}</span>
@@ -1071,8 +1113,17 @@ export default function App() {
                 ? "Log protein"
                 : "Log creatine"
           }
+          sheet
           onClose={() => {
+            if (saving) return;
+            if (
+              (original.current.date !== logDate ||
+                original.current.amount !== amount) &&
+              !window.confirm("Discard your changes to this entry?")
+            )
+              return;
             setLogDate(null);
+            setEditing(null);
             setError("");
           }}
         >
@@ -1091,162 +1142,171 @@ export default function App() {
             noValidate
             aria-busy={saving}
           >
-            <p className="modal-intro">
-              {editing
-                ? "Update this day’s total, or correct its date. Moving to a recorded date combines the totals."
-                : logKind === "protein"
-                  ? "Record known protein content from a label or measured portion. Daily entries are added together."
-                  : "Record the grams of creatine monohydrate you took. Daily entries are added together."}
-            </p>
-            <label className="field-label" htmlFor="dose-amount">
-              {logKind === "protein"
-                ? "Protein amount in grams"
-                : "Amount in grams"}
-            </label>
-            <div className="amount-input">
-              <input
-                id="dose-amount"
-                name="amount"
-                data-autofocus="true"
-                autoFocus
-                type="number"
-                min="0"
-                max={logKind === "protein" ? "500" : editing ? "100" : "50"}
-                step="any"
-                required
-                disabled={saving}
-                inputMode="decimal"
-                value={amount}
-                placeholder={logKind === "protein" ? "0" : undefined}
-                onChange={(event) => {
-                  setAmount(event.target.value);
-                  if (errorField === "amount") {
-                    setError("");
-                    setErrorField(null);
-                  }
-                }}
-                aria-invalid={
-                  (Boolean(error) && errorField === "amount") || undefined
-                }
-                aria-describedby={`dose-footnote${error && errorField === "amount" ? " dose-form-error" : ""}`}
-              />
-              <span>g</span>
-            </div>
-            {error && errorField === "amount" && (
-              <p
-                className="form-error field-error"
-                role="alert"
-                id="dose-form-error"
-              >
-                {error}
+            <div className="sheet-body">
+              <p className="modal-intro">
+                {editing
+                  ? "Update this day’s total, or correct its date. Moving to a recorded date combines the totals."
+                  : logKind === "protein"
+                    ? "Record known protein content from a label or measured portion. Daily entries are added together."
+                    : "Record the grams of creatine monohydrate you took. Daily entries are added together."}
               </p>
-            )}
-            <div
-              className="dose-presets"
-              aria-label={
-                logKind === "protein"
-                  ? "Protein amount presets"
-                  : "Creatine dose presets"
-              }
-            >
-              {(logKind === "protein" ? [20, 30] : [3, 5]).map((grams) => (
-                <button
-                  type="button"
-                  key={grams}
-                  aria-pressed={Number(amount) === grams}
+              <label className="field-label" htmlFor="dose-amount">
+                {logKind === "protein"
+                  ? "Protein amount in grams"
+                  : "Amount in grams"}
+              </label>
+              <div className="amount-input">
+                <input
+                  id="dose-amount"
+                  name="amount"
+                  enterKeyHint="done"
+                  onFocus={(event) => event.currentTarget.select()}
+                  data-autofocus="true"
+                  autoFocus
+                  type="number"
+                  min="0"
+                  max={logKind === "protein" ? "500" : editing ? "100" : "50"}
+                  step="any"
+                  required
                   disabled={saving}
-                  onClick={() => {
-                    setAmount(String(grams));
+                  inputMode="decimal"
+                  value={amount}
+                  placeholder={logKind === "protein" ? "0" : undefined}
+                  onChange={(event) => {
+                    setAmount(event.target.value);
                     if (errorField === "amount") {
                       setError("");
                       setErrorField(null);
                     }
                   }}
-                >
-                  {grams} g
-                </button>
-              ))}
-            </div>
-            <label className="field-label" htmlFor="dose-date">
-              Date
-            </label>
-            <input
-              className="date-input"
-              id="dose-date"
-              name="date"
-              type="date"
-              max={estimate.todayKey}
-              required
-              disabled={saving}
-              aria-invalid={
-                (Boolean(error) && errorField === "date") || undefined
-              }
-              aria-describedby={`dose-date-help${movingEntry ? " dose-move-help" : ""}${error && errorField === "date" ? " dose-form-error" : ""}`}
-              value={logDate}
-              onChange={(event) => {
-                setLogDate(event.target.value);
-                setDateChosen(true);
-                if (errorField === "date") {
-                  setError("");
-                  setErrorField(null);
-                }
-              }}
-              onInput={(event) => {
-                setLogDate(event.currentTarget.value);
-                setDateChosen(true);
-                if (errorField === "date") {
-                  setError("");
-                  setErrorField(null);
-                }
-              }}
-            />
-            <p className="date-help" id="dose-date-help">
-              Calendar: {tracker.profile.timezone}
-            </p>
-            {error && errorField === "date" && (
-              <p
-                className="form-error field-error"
-                role="alert"
-                id="dose-form-error"
-              >
-                {error}
-              </p>
-            )}
-            {movingEntry && editing && (
-              <p className="date-move-notice" id="dose-move-help">
-                The record on {formatDateKey(editing.dateKey, "en-GB")} will be
-                moved.
-                {destinationTotal > 0
-                  ? ` This date already has ${number(destinationTotal)} g. Your new amount will be added${Number.isFinite(Number(amount)) && Number(amount) > 0 ? `, making ${number(destinationTotal + Number(amount))} g` : ""}.`
-                  : " The original date will become unrecorded."}
-              </p>
-            )}
-            {preview && Number(amount) >= 3 && (
-              <div className="dose-preview">
-                <span>Protocol progress after this entry</span>
-                <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
+                  aria-invalid={
+                    (Boolean(error) && errorField === "amount") || undefined
+                  }
+                  aria-describedby={`dose-footnote${error && errorField === "amount" ? " dose-form-error" : ""}`}
+                />
+                <span>g</span>
               </div>
-            )}
-            {logKind === "creatine" &&
-              (editing && !movingEntry
-                ? Number(amount)
-                : Number(amount) + destinationTotal) >
-                estimate.loadingReferenceGPerDay + 1e-9 && (
-                <p className="caution">
-                  Above the model’s loading reference. Added effect is capped;
-                  check your amount.
+              {error && errorField === "amount" && (
+                <p
+                  className="form-error field-error"
+                  role="alert"
+                  id="dose-form-error"
+                >
+                  {error}
                 </p>
               )}
-            {error && errorField === "entry" && (
-              <p
-                className="form-error"
-                role="alert"
-                id="dose-form-error"
-                tabIndex={-1}
+              <div
+                className="dose-presets"
+                aria-label={
+                  logKind === "protein"
+                    ? "Protein amount presets"
+                    : "Creatine dose presets"
+                }
               >
-                {error}
+                {(logKind === "protein" ? presets.presets : [3, 5]).map(
+                  (grams) => (
+                    <button
+                      type="button"
+                      key={grams}
+                      aria-pressed={Number(amount) === grams}
+                      disabled={saving}
+                      onClick={() => {
+                        setAmount(String(grams));
+                        if (errorField === "amount") {
+                          setError("");
+                          setErrorField(null);
+                        }
+                      }}
+                    >
+                      {grams} g
+                    </button>
+                  ),
+                )}
+              </div>
+              {logKind === "protein" && !editing && (
+                <ProteinPresets amount={Number(amount)} preferences={presets} />
+              )}
+              <label className="field-label" htmlFor="dose-date">
+                Date
+              </label>
+              <input
+                className="date-input"
+                id="dose-date"
+                name="date"
+                type="date"
+                max={estimate.todayKey}
+                required
+                disabled={saving}
+                aria-invalid={
+                  (Boolean(error) && errorField === "date") || undefined
+                }
+                aria-describedby={`dose-date-help${movingEntry ? " dose-move-help" : ""}${error && errorField === "date" ? " dose-form-error" : ""}`}
+                value={logDate}
+                onChange={(event) => {
+                  setLogDate(event.target.value);
+                  setDateChosen(true);
+                  if (errorField === "date") {
+                    setError("");
+                    setErrorField(null);
+                  }
+                }}
+                onInput={(event) => {
+                  setLogDate(event.currentTarget.value);
+                  setDateChosen(true);
+                  if (errorField === "date") {
+                    setError("");
+                    setErrorField(null);
+                  }
+                }}
+              />
+              <p className="date-help" id="dose-date-help">
+                Calendar: {tracker.profile.timezone}
               </p>
-            )}
+              {error && errorField === "date" && (
+                <p
+                  className="form-error field-error"
+                  role="alert"
+                  id="dose-form-error"
+                >
+                  {error}
+                </p>
+              )}
+              {movingEntry && editing && (
+                <p className="date-move-notice" id="dose-move-help">
+                  The record on {formatDateKey(editing.dateKey, "en-GB")} will
+                  be moved.
+                  {destinationTotal > 0
+                    ? ` This date already has ${number(destinationTotal)} g. Your new amount will be added${Number.isFinite(Number(amount)) && Number(amount) > 0 ? `, making ${number(destinationTotal + Number(amount))} g` : ""}.`
+                    : " The original date will become unrecorded."}
+                </p>
+              )}
+              {preview && Number(amount) >= 3 && (
+                <div className="dose-preview">
+                  <span>Protocol progress after this entry</span>
+                  <strong>~{Math.round(preview.fillFraction * 100)}%</strong>
+                </div>
+              )}
+              {logKind === "creatine" &&
+                (editing && !movingEntry
+                  ? Number(amount)
+                  : Number(amount) + destinationTotal) >
+                  estimate.loadingReferenceGPerDay + 1e-9 && (
+                  <p className="caution">
+                    Above the model’s loading reference. Added effect is capped;
+                    check your amount.
+                  </p>
+                )}
+              {error && errorField === "entry" && (
+                <p
+                  className="form-error"
+                  role="alert"
+                  id="dose-form-error"
+                  tabIndex={-1}
+                >
+                  {error}
+                </p>
+              )}
+            </div>
             <div className="modal-actions">
               <button
                 className="button primary"

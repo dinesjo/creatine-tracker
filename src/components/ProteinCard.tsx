@@ -1,10 +1,17 @@
 import { formatQuantity } from "../domain/format";
+import { MAX_DAILY_PROTEIN_G } from "../domain/protein";
 import { Icon } from "./Icon";
 export function ProteinCard({
+  presets,
+  saving,
+  onQuickLog,
   total,
   goal,
   onLog,
 }: {
+  presets: number[];
+  saving: boolean;
+  onQuickLog: (grams: number) => void;
   total: number;
   goal: number;
   onLog: () => void;
@@ -21,15 +28,30 @@ export function ProteinCard({
           <strong>{format(total)}</strong>
           <span> / {format(goal)} g</span>
         </div>
-        <button
-          type="button"
-          className="button secondary small"
-          onClick={onLog}
-          aria-label="Log protein"
-        >
-          <Icon name="plus" size={16} />
-          Add
-        </button>
+        <div className="protein-buttons">
+          {presets.map((grams) => (
+            <button
+              type="button"
+              className="button secondary small protein-quick"
+              key={grams}
+              disabled={saving || total + grams > MAX_DAILY_PROTEIN_G}
+              onClick={() => onQuickLog(grams)}
+              aria-label={`Log ${grams} g protein`}
+            >
+              +{grams} g
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={saving}
+            className="button secondary small"
+            onClick={onLog}
+            aria-label="Log protein"
+          >
+            <Icon name="plus" size={16} />
+            Add
+          </button>
+        </div>
       </div>
       <div
         className="protein-track"

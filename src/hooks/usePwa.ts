@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { withDeadline } from "../browser/requestDeadline";
+import { resumeAfter, updateWindow } from "../browser/updatePolicy";
 interface InstallPrompt extends Event {
   prompt: () => Promise<{ outcome: "accepted" | "dismissed" }>;
 }
@@ -11,7 +12,33 @@ function serviceWorkerContainer() {
     return undefined;
   }
 }
-export function usePwa({ canReload }: { canReload: boolean }) {
+export function usePwa({
+  canReload,
+  canAutoUpdate,
+}: {
+  canReload: boolean;
+  canAutoUpdate: boolean;
+}) {
+  const opening = useRef(Date.now());
+  const hiddenAt = useRef<number | null>(null);
+  const interrupted = useRef(false);
+  const automatic = useRef(false);
+  const autoAllowed = useRef(canAutoUpdate);
+  autoAllowed.current = canAutoUpdate;
+  const [visit, setVisit] = useState(0);
+  function idle() {
+    return (
+      autoAllowed.current &&
+      reloadAllowed.current &&
+      document.visibilityState === "visible" &&
+      window.scrollY < 2 &&
+      !document.querySelector(
+        "dialog[open], input:focus, select:focus, textarea:focus, [contenteditable]:focus",
+      ) &&
+      updateWindow(opening.current, Date.now(), interrupted.current)
+    );
+  }
+
   const reloadAllowed = useRef(canReload);
   reloadAllowed.current = canReload;
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(
@@ -23,6 +50,7 @@ export function usePwa({ canReload }: { canReload: boolean }) {
   const [offline, setOffline] = useState(() => !navigator.onLine);
   const [failed, setFailed] = useState(false);
   const [reloadRequired, setReloadRequired] = useState(false);
+  const [readingNotice, setReadingNotice] = useState(false);
   const [postponed, setPostponed] = useState(false);
   const requestedReload = useRef(false);
   const reloading = useRef(false);
@@ -74,14 +102,14 @@ export function usePwa({ canReload }: { canReload: boolean }) {
     setUpdating(false);
     const requested = requestedReload.current;
     requestedReload.current = false;
-    if (requested && reloadAllowed.current) {
+    if (requested && reloadAllowed.current && (!automatic.current || idle())) {
       reloading.current = true;
       window.location.reload();
     } else setReloadRequired(true);
   }
 
   const {
-    needRefresh: [needRefresh, setNeedRefresh],
+    needRefresh: [needRefresh],
     offlineReady: [offlineReady],
     updateServiceWorker,
   } = useRegisterSW({
@@ -110,8 +138,38 @@ export function usePwa({ canReload }: { canReload: boolean }) {
       if (navigator.onLine) void checkForUpdates(false, true);
     };
     const resume = () => {
-      void checkForUpdates();
+      if (document.visibilityState !== "visible") {
+        hiddenAt.current ??= Date.now();
+        interrupted.current = true;
+        return;
+      }
+      const away = hiddenAt.current;
+      hiddenAt.current = null;
+      if (away !== null && Date.now() - away >= resumeAfter) {
+        opening.current = Date.now();
+        interrupted.current = false;
+        setVisit((v) => v + 1);
+        if (!registration.current?.waiting) void checkForUpdates(false, true);
+      } else if (!registration.current?.waiting) void checkForUpdates();
     };
+    const activity = () => {
+      interrupted.current = true;
+    };
+    const listeners = new AbortController();
+    for (const event of [
+      "pointerdown",
+      "keydown",
+      "wheel",
+      "touchstart",
+      "input",
+      "popstate",
+    ]) {
+      window.addEventListener(event, activity, {
+        capture: true,
+        passive: true,
+        signal: listeners.signal,
+      });
+    }
     const control = () => {
       const next = serviceWorkerContainer()?.controller ?? null;
       const previous = previousController.current;
@@ -132,6 +190,7 @@ export function usePwa({ canReload }: { canReload: boolean }) {
     serviceWorker?.addEventListener("controllerchange", control);
     return () => {
       if (reloadTimer.current) clearTimeout(reloadTimer.current);
+      listeners.abort();
       window.removeEventListener("beforeinstallprompt", prompt);
       window.removeEventListener("appinstalled", installed);
       window.removeEventListener("focus", resume);
@@ -141,6 +200,56 @@ export function usePwa({ canReload }: { canReload: boolean }) {
       serviceWorker?.removeEventListener("controllerchange", control);
     };
   }, []);
+  async function apply(automatically = false) {
+    if (updating || requestedReload.current || reloading.current) return;
+    automatic.current = automatically;
+    if (!reloadAllowed.current) {
+      setUpdateError("Save or close your unfinished edits before updating.");
+      return;
+    }
+    setUpdateError("");
+    requestedReload.current = true;
+    if (reloadRequired) {
+      window.location.reload();
+      return;
+    }
+    setUpdating(true);
+    reloadTimer.current = setTimeout(() => {
+      requestedReload.current = false;
+      setUpdating(false);
+      setUpdateError("The update did not finish. Try again when connected.");
+    }, 15_000);
+    try {
+      await updateServiceWorker(true);
+    } catch {
+      if (reloadTimer.current) clearTimeout(reloadTimer.current);
+      requestedReload.current = false;
+      setUpdating(false);
+      setUpdateError("Could not apply the update. Try again when connected.");
+    }
+  }
+  const pending = needRefresh || reloadRequired;
+  const tryOpeningUpdate = useEffectEvent(() => {
+    if (idle()) void apply(true);
+  });
+  useEffect(() => {
+    if (pending) tryOpeningUpdate();
+  }, [pending, visit]);
+  // One brief notice per waiting version. A manual check can bring it back.
+  useEffect(() => {
+    if (
+      !pending ||
+      postponed ||
+      updating ||
+      updateError ||
+      !canReload ||
+      readingNotice
+    )
+      return;
+    const timer = setTimeout(() => setPostponed(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [pending, postponed, updating, updateError, canReload, readingNotice]);
+
   async function install() {
     if (!installPrompt) return;
     setInstallError("");
@@ -158,47 +267,24 @@ export function usePwa({ canReload }: { canReload: boolean }) {
     canCheck: registrationReady,
     checkStatus,
     check: () => checkForUpdates(true),
+    keepNotice: () => setReadingNotice(true),
+    pending,
+    canReload,
     canInstall: Boolean(installPrompt),
     installError,
     install,
     standalone,
     offline,
     offlineAvailable: !failed && (offlineReady || controlled),
-    needRefresh: needRefresh || (reloadRequired && !postponed),
+    needRefresh: pending && !postponed && canReload,
     reloadRequired,
     updating,
     updateError,
     postpone: () => {
-      setNeedRefresh(false);
+      interrupted.current = true;
       setPostponed(true);
     },
-    update: async () => {
-      if (updating) return;
-      if (!reloadAllowed.current) {
-        setUpdateError("Save or close your unfinished edits before updating.");
-        return;
-      }
-      setUpdateError("");
-      requestedReload.current = true;
-      if (reloadRequired) {
-        window.location.reload();
-        return;
-      }
-      setUpdating(true);
-      reloadTimer.current = setTimeout(() => {
-        requestedReload.current = false;
-        setUpdating(false);
-        setUpdateError("The update did not finish. Try again when connected.");
-      }, 15_000);
-      try {
-        await updateServiceWorker(true);
-      } catch {
-        if (reloadTimer.current) clearTimeout(reloadTimer.current);
-        requestedReload.current = false;
-        setUpdating(false);
-        setUpdateError("Could not apply the update. Try again when connected.");
-      }
-    },
+    update: () => apply(),
     failed,
   };
 }

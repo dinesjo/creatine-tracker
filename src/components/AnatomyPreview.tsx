@@ -25,10 +25,10 @@ export function AnatomyPreview({ reducedMotion }: { reducedMotion: boolean }) {
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setActive(true);
-          observer.disconnect();
-        }
+        // The mobile disclosure can close again after the canvas loaded.
+        // Leave an off-screen but open scene intact while scrolling.
+        if (entries.some((entry) => entry.isIntersecting)) setActive(true);
+        else if (!slot.current?.getClientRects().length) setActive(false);
       },
       { rootMargin: "80px 0px" },
     );

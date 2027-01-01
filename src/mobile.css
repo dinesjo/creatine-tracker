@@ -1,0 +1,473 @@
+.mobile-title,
+.compact-title,
+.sheet-grip,
+.explore-toggle.button {
+  display: none;
+}
+.pin-amount {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pin-amount:not(:empty) {
+  margin: -14px 0 12px;
+}
+.pin-amount button {
+  min-height: 44px;
+}
+@media (max-width: 700px), (pointer: coarse) and (max-height: 600px) {
+  :root {
+    --nav-inset: max(10px, calc(env(safe-area-inset-bottom) - 10px));
+    --nav-room: calc(var(--nav-inset) + 82px);
+    --glass: color-mix(in srgb, var(--paper) 89%, transparent);
+    scroll-padding-block: calc(env(safe-area-inset-top) + 50px) var(--nav-room);
+  }
+  .app-header,
+  .desktop-title,
+  .page-heading > p:last-child {
+    display: none;
+  }
+  .app-shell {
+    padding-inline: max(16px, env(safe-area-inset-left))
+      max(16px, env(safe-area-inset-right));
+  }
+  .page-heading {
+    padding: 24px 4px 16px;
+  }
+  .page-heading .eyebrow {
+    margin: 0 0 9px;
+  }
+  .mobile-title {
+    display: block;
+    font-size: clamp(2rem, 8vw, 2.4rem);
+    line-height: 1.04;
+    margin: 0;
+  }
+  .compact-title {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 18;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    padding: calc(12px + env(safe-area-inset-top)) 12px 12px;
+    text-align: center;
+    font-size: 1rem;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-8px);
+    transition:
+      opacity 0.16s,
+      transform 0.16s;
+  }
+  :root[data-compact]:not([data-keyboard]) .compact-title {
+    opacity: 1;
+    transform: none;
+  }
+  .mobile-nav {
+    bottom: var(--nav-inset);
+    margin-inline: auto;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    max-width: 440px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 40px;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    box-shadow: 0 4px 22px #14271c21;
+  }
+  .mobile-nav button {
+    border-radius: 36px;
+    font-size: max(11px, 0.69rem);
+    gap: 3px;
+    transition:
+      background-color 0.18s,
+      transform 0.15s;
+  }
+  .mobile-nav button:active,
+  .button:active,
+  .dose-presets button:active {
+    transform: scale(0.97);
+  }
+  .mobile-nav button[aria-current="page"] {
+    background: var(--selected);
+  }
+  .app-footer {
+    padding-bottom: calc(var(--nav-room) + 20px);
+  }
+  .toast {
+    bottom: var(--nav-room);
+    font-size: 13px;
+    padding: 6px 12px;
+  }
+  .toast button {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .daily-stack {
+    gap: 12px;
+    min-width: 0;
+  }
+  .daily-stack .daily-card,
+  .protein-card {
+    padding: 18px 18px 8px;
+  }
+  .daily-reading {
+    margin: 12px 0;
+  }
+  .daily-reading strong {
+    font-size: 52px;
+  }
+  .daily-reading p {
+    font-size: 13px;
+    margin-top: 4px;
+  }
+  .daily-ring {
+    width: 52px;
+    height: 52px;
+  }
+  .log-primary,
+  .protein-reading .button {
+    border-radius: 32px;
+  }
+  .daily-card .custom-dose {
+    min-height: 44px;
+    margin: 0 auto;
+  }
+  .protein-reading {
+    margin: 10px 0;
+  }
+  .protein-card > p {
+    margin: 8px 0 4px;
+    font-size: 12px;
+  }
+  .daily-stack .week-section {
+    margin: 10px 0;
+  }
+  .week-section .eyebrow {
+    display: none;
+  }
+  .week-section .week-categories,
+  .daily-stack .week-grid {
+    margin-top: 8px;
+  }
+  .daily-stack .week-day {
+    gap: 6px;
+    padding-block: 6px;
+  }
+  .week-caption {
+    font-size: 12px;
+  }
+  .anatomy-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .anatomy-heading,
+  .explore-toggle.button,
+  #muscle-view {
+    order: 1;
+  }
+  .explore-toggle.button {
+    display: flex;
+    margin-top: 12px;
+    border-radius: 26px;
+  }
+  .explore-toggle[aria-expanded="false"] + #muscle-view {
+    display: none;
+  }
+  .anatomy-heading {
+    margin-top: 24px;
+  }
+  .anatomy-caption {
+    margin-bottom: 0;
+  }
+  .app-shell input:not([type="checkbox"]),
+  .app-shell select {
+    font-size: max(16px, 1rem);
+  }
+  .app-shell .amount-input input {
+    font-size: 42px;
+  }
+  .modal {
+    max-height: calc(
+      var(--visible-height, 100dvh) - env(safe-area-inset-top) - 16px
+    );
+    bottom: var(--keyboard-inset, 0px);
+    overscroll-behavior: contain;
+  }
+  .log-sheet[open] {
+    --dialog-inset: 20px;
+    position: fixed;
+    inset: auto 0 var(--keyboard-inset, 0px);
+    margin: 0 auto;
+    border-radius: 26px 26px 0 0;
+    width: 100%;
+    max-width: 560px;
+    max-height: calc(
+      var(--visible-height, 100dvh) - env(safe-area-inset-top) - 4px
+    );
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: translateY(var(--drag, 0));
+    transition: transform 0.19s ease-out;
+    animation: sheet-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .log-sheet[data-dragging] {
+    transition: none;
+    animation: none;
+  }
+  .sheet-grip {
+    display: grid;
+    place-items: center;
+    touch-action: none;
+    flex: none;
+    height: 28px;
+    cursor: grab;
+  }
+  .sheet-grip:before {
+    content: "";
+    width: 40px;
+    height: 5px;
+    background: var(--track);
+    border-radius: 8px;
+  }
+  .log-sheet .modal-heading {
+    padding: 0 var(--dialog-inset) 4px;
+    flex: none;
+  }
+  .log-sheet .modal-heading h2 {
+    font-size: 27px;
+  }
+  .log-sheet form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .sheet-body {
+    padding: 0 var(--dialog-inset) 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding: 8px;
+  }
+  .log-sheet .modal-intro {
+    margin: 0 0 12px;
+    line-height: 1.5;
+    font-size: 13px;
+  }
+  .log-sheet .amount-input {
+    padding: 4px 0;
+    margin-bottom: 10px;
+  }
+  .log-sheet .field-label {
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  .log-sheet .dose-presets {
+    margin-bottom: 16px;
+  }
+  .log-sheet .dose-presets button {
+    border-radius: 24px;
+    font-size: 15px;
+  }
+  .log-sheet .date-input {
+    min-width: 0;
+    height: 46px;
+    padding: 8px 12px;
+  }
+  .log-sheet .dose-preview {
+    padding: 6px 0;
+    margin: 6px 0 0;
+  }
+  .log-sheet .modal-actions {
+    position: static;
+    flex: none;
+    margin: 0;
+    padding: 10px var(--dialog-inset) max(env(safe-area-inset-bottom), 12px);
+  }
+  .log-sheet .modal-actions button {
+    border-radius: 28px;
+  }
+  .log-sheet:has(.modal-actions) input {
+    scroll-margin-bottom: 6px;
+  }
+  :root[data-keyboard] .mobile-nav {
+    display: none;
+  }
+  :root[data-keyboard] .toast {
+    bottom: calc(var(--keyboard-inset) + 6px);
+  }
+  :root[data-keyboard] .log-sheet .modal-actions {
+    padding-block: 6px;
+  }
+  :root[data-keyboard] .log-sheet .modal-footnote {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :root[data-keyboard] .app-footer {
+    padding-bottom: calc(24px + var(--keyboard-inset));
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+@media (pointer: coarse) and (max-height: 600px) and (min-width: 600px) {
+  .page-heading {
+    padding: 10px 4px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .page-heading .eyebrow {
+    margin: 0;
+  }
+  .mobile-title {
+    font-size: 26px;
+    letter-spacing: -0.8px;
+  }
+  .daily-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .daily-stack .daily-card {
+    grid-area: 1 / 1;
+    padding: 12px 16px 4px;
+  }
+  .daily-reading {
+    margin: 6px 0;
+  }
+  .daily-reading strong {
+    font-size: 38px;
+  }
+  .daily-stack .week-section {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+  .daily-stack .protein-card {
+    grid-column: 1;
+  }
+  .daily-stack:has(.protein-card) .daily-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 10px;
+    align-items: center;
+  }
+  .daily-stack:has(.protein-card) .card-top {
+    grid-column: 1/-1;
+  }
+  .daily-stack:has(.protein-card) .daily-ring {
+    display: none;
+  }
+  .daily-stack:has(.protein-card) .custom-dose {
+    grid-column: 1/-1;
+  }
+  .protein-card {
+    padding: 10px 16px;
+  }
+  .protein-reading {
+    margin: 4px 0;
+  }
+  .mobile-nav button {
+    flex-direction: row;
+    gap: 6px;
+    min-height: 44px;
+  }
+  .sheet-grip {
+    height: 20px;
+  }
+  .log-sheet .modal-heading {
+    padding-bottom: 0;
+  }
+  .log-sheet .modal-actions {
+    padding-block: 5px;
+  }
+  .log-sheet .modal-footnote {
+    margin: 2px 0;
+  }
+  :root[data-keyboard] .log-sheet .modal-heading {
+    position: absolute;
+    right: 4px;
+    top: 0;
+    padding: 0;
+    z-index: 1;
+    background: var(--paper);
+    border-radius: 50%;
+  }
+  :root[data-keyboard] .log-sheet .modal-heading h2 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  :root[data-keyboard] .sheet-body {
+    padding-right: 50px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .log-sheet[open],
+  .compact-title,
+  .mobile-nav button,
+  .button:active,
+  .dose-presets button:active {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+.protein-buttons .protein-quick {
+  display: none;
+}
+@media (max-width: 700px), (pointer: coarse) and (max-height: 600px) {
+  .protein-reading {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .protein-reading strong {
+    font-size: 28px;
+  }
+  .protein-buttons {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .protein-buttons .button {
+    display: inline-flex;
+    font-size: 12px;
+    padding: 8px 10px;
+    gap: 3px;
+  }
+  .update-notice {
+    position: fixed;
+    z-index: 24;
+    bottom: var(--nav-room);
+    left: max(14px, env(safe-area-inset-left));
+    right: max(14px, env(safe-area-inset-right));
+    max-width: 480px;
+    margin: auto;
+    padding: 10px 12px;
+    box-shadow: 0 6px 24px #14271c21;
+  }
+  .update-notice > div {
+    flex-basis: 100px;
+  }
+  .update-notice button {
+    border-radius: 24px;
+    min-height: 44px;
+  }
+  :root[data-keyboard] .update-notice {
+    display: none;
+  }
+}

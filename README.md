@@ -54,6 +54,10 @@ npm run build
 npm run preview
 ```
 
+## Checking the mobile experience
+
+With the production preview running, use `python scripts/check_mobile.py` from a Python environment with Playwright and Chromium. It defaults to `http://127.0.0.1:4173/`. Set `CORE_PREVIEW` to use another local preview. The script runs in a fresh browser context with sample entries. It checks portrait and landscape, logging and undo, Journal state across tabs and browser history, the software keyboard using a simulated viewport resize, and offline persistence. For release testing, also check Safari and the installed app on an iPhone with the real keyboard, safe areas, back swipe and system haptics.
+
 ## What the estimator means
 
 The model tracks a normalized **supplement-associated top-up**, from `0` to `100%`. The central concentration reference is `120 → 160 mmol/kg dry muscle`:
@@ -123,9 +127,13 @@ The guide links NIH athlete protein guidance and shows its population range for 
 
 ## Install and use offline
 
+On phones, Today shows the routine and seven-day journal first. **Explore in 3D** opens the anatomy model. Tap the active tab to return to the top. Switching tabs keeps the scroll position, journal month and Guide sections during that session. Use **Other amount or date** for the entry sheet. Swipe its handle down or use Close to dismiss it. Changed entries ask before discarding.
+
+With protein tracking enabled, **+20 g** and **+30 g** log directly and offer Undo. To change a shortcut, use **Add**, enter a whole number of grams, then choose the preset replacement action. The newest choice goes first and the previous first preset moves to second. Presets save immediately as a separate device preference, even if the entry is discarded. Like appearance, they are outside the journal backup.
+
 Core is an installable PWA. After a successful online visit, its app assets, including the 3D module, are cached for offline use. Logging still uses browser-local storage. Use your browser's Install App or Add to Home Screen action; Settings shows whether offline preparation succeeded.
 
-App updates require an explicit action. The Update button is disabled while a profile or dose draft is open, and an update in another tab does not automatically reload a draft. Routine and protein preference drafts stay in Settings while you move between pages, with explicit save/discard controls and a return link from other pages. Unsaved drafts are held only while the app remains open. Browser storage is kept across app updates. Offline availability requires HTTPS or a localhost origin, and can be affected by browser cache eviction or private-browsing restrictions.
+App updates can run automatically on a quiet Today screen. Updates wait while a profile or dose draft is open, and an update in another tab does not automatically reload a draft. Routine and protein preference drafts stay in Settings while you move between pages, with explicit save/discard controls and a return link from other pages. Unsaved drafts are held only while the app remains open. Browser storage is kept across app updates. Offline availability requires HTTPS or a localhost origin, and can be affected by browser cache eviction or private-browsing restrictions.
 
 The committed icon exports use the same source mark as the app header, in `src/assets/core-mark.json`. Regenerate them with `python3 scripts/generate_icons.py` (requires Pillow). Separate regular and maskable PNGs are provided; the exporter validates the maskable mark's safe area. Python is not required to build or run the app.
 
@@ -206,11 +214,11 @@ Settings offers light, dark and system appearance. The choice is saved separatel
 
 Instrument Sans and Newsreader are served locally from pinned Fontsource packages. Latin variable-font files and their OFL licenses are included in the offline cache; the app makes no third-party font requests. License copies are in `public/font-licenses/`.
 
-Installed apps check for new versions when returning to the foreground, at most once per 30 minutes, and when connectivity returns. Settings also provides an explicit update check. Reload stays under user control, is blocked by unfinished edits or pending writes, and checks the draft state again when the new worker activates. Failed or stalled updates leave the current app usable.
+Installed apps check for new versions when returning to the foreground, after five minutes away or at most once per 30 minutes for shorter visits, and when connectivity returns. Settings also provides an explicit update check. On launch or after at least five minutes away, a waiting version may take over during the first ten seconds on Today. Interaction, scrolling away from the top, an open dialog, a pending write, a temporary journal or an unfinished edit prevents automatic reload. Activity and draft state are checked again at activation. A brief notice offers manual activation and Settings keeps the update action available. Failed or stalled updates leave the current app usable.
 
 Temporary tracker changes are retained when saved data changes in another tab. The app offers a backup download before explicitly loading the saved history and blocks app-update reloads while temporary entries are unsaved. Unreadable original storage can be downloaded directly. Recovery preserves that exact raw value before attempting replacement and never deletes it before the new write succeeds. Storage recovery requires an explicit user action.
 
-The update worker claims open pages after an explicit activation. The page handles native controller changes as well as Workbox events, including updates during a first-ever visit, and rechecks unfinished inputs before reloading. Manual update checks have a 15-second deadline; a stalled network request does not leave the button stuck. The lifecycle behavior follows the [Workbox clientsClaim documentation](https://developer.chrome.com/docs/workbox/modules/workbox-core/#clients-claim).
+The update worker claims open pages after a guarded activation. The page handles native controller changes as well as Workbox events, including updates during a first-ever visit, and rechecks unfinished inputs before reloading. Manual update checks have a 15-second deadline; a stalled network request does not leave the button stuck. The lifecycle behavior follows the [Workbox clientsClaim documentation](https://developer.chrome.com/docs/workbox/modules/workbox-core/#clients-claim).
 
 App sources determine a stable precache ID. Three activated releases are retained, with exact hashed asset URLs available to older open tabs, including when the server no longer hosts those files. Cleanup leaves a newer installation cache alone and does not touch journal storage. Cache eviction or remaining open across more than three releases can still make an older asset unavailable; the anatomy fallback remains usable. Identical source inputs produce the same cache ID.
 
