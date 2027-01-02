@@ -127,7 +127,9 @@ The guide links NIH athlete protein guidance and shows its population range for 
 
 ## Install and use offline
 
-On phones, Today shows the routine and seven-day journal first. **Explore in 3D** opens the anatomy model. Tap the active tab to return to the top. Switching tabs keeps the scroll position, journal month and Guide sections during that session. Use **Other amount or date** for the entry sheet. Back closes the current sheet without stepping through tabs. Changed entries ask before discarding.
+On phones, Today shows the routine and seven-day journal first. **Explore in 3D** opens the anatomy model. Tap the active tab to return to the top. Switching tabs keeps the scroll position, journal month and Guide sections during that session. Back closes the current sheet without stepping through tabs. Changed entries ask before discarding.
+
+On Today, **Log** records the amount left in your routine. Use **Other amount or date** for a different entry. Once you reach your goal, a checkmark and your recorded total replace the Log button. The pencil corrects that total. **Log additional intake** adds to it. For example, with 5 g recorded, entering 3 g with the pencil changes the record to 3 g. Adding 3 g brings it to 8 g. Only Settings changes your daily goal.
 
 Sheets open with presets ready. Tap the amount to type, using either a comma or a point for decimals. Save and Close stay in reach above the keyboard. Scroll inside the form to read more. Pull down from the top of the form or drag the header to hide the keyboard first, then pull again to close. In Settings, use the arrows above the keyboard to move between fields, Done to hide the keyboard, or Save to apply changes. A dot on Settings indicates an unsaved draft.
 

@@ -30,7 +30,11 @@ def check(page, preview, disconnect):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     log.tap()
-    expect(log).to_have_text("Edit today’s total")
+    expect(log).to_have_count(0)
+    expect(find(".logged-summary")).to_have_text("Logged 5 g today")
+    expect(find(".intake-undo button")).to_have_text("Undo")
+    expect(page.get_by_role("button", name="Edit today’s logged creatine")).to_be_visible()
+    expect(page.get_by_text("Log additional intake", exact=True)).to_be_visible()
     page.get_by_text("Undo", exact=True).tap()
     expect(log).to_have_text("Log 5 g")
     find(".toast-dismiss").tap()
@@ -286,6 +290,41 @@ def check(page, preview, disconnect):
     page.mouse.move(x, y + 120, steps=6)
     page.mouse.up()
     expect(sheet).to_have_count(0)
+
+    # The same 3 g preset adds to a saved amount or replaces it, without
+    # changing the 4.5 g daily goal. Both flows also work offline.
+    log.tap()
+    summary = find(".logged-summary")
+    expect(summary).to_have_text("Logged 4.5 g today")
+    reachable(find(".intake-undo button"))
+    for control in find(".protein-buttons button").all():
+        reachable(control)
+    page.set_viewport_size(dict(width=375, height=667))
+    edit = page.get_by_role("button", name="Edit today’s logged creatine")
+    reachable(edit)
+    assert edit.bounding_box()["width"] >= 44 and edit.bounding_box()["height"] >= 44
+    add = page.get_by_text("Log additional intake", exact=True)
+    reachable(add)
+    add.tap()
+    expect(amount).to_have_value("")
+    expect(amount).not_to_be_focused()
+    expect(save).to_be_disabled()
+    preset = sheet.get_by_role("button", name="3 g", exact=True)
+    preset.tap()
+    expect(save).to_have_text("Add 3 g · 7.5 g total")
+    save.tap()
+    expect(summary).to_have_text("Logged 7.5 g today")
+    edit.tap()
+    expect(amount).to_have_value("7.5")
+    expect(amount).not_to_be_focused()
+    preset.tap()
+    expect(save).to_have_text("Save 3 g total")
+    save.tap()
+    expect(log).to_have_text("Log 1.5 g")
+    page.get_by_text("Undo", exact=True).tap()
+    expect(summary).to_have_text("Logged 7.5 g today")
+    tab("Settings")
+    expect(target).to_have_value("4.5")
 
 
 def check_webkit(page):
