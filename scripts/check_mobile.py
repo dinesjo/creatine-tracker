@@ -24,6 +24,31 @@ def check(page, preview, disconnect):
         expect(nav.locator('[aria-current="page"]')).to_have_text(name)
         expect(nav.locator('[aria-current="page"]')).to_have_css("outline-style", "none")
 
+    def check_sheet_width():
+        # A fixed dialog can fit the viewport while its body pans sideways.
+        # Also check the controls themselves so clipping alone cannot pass.
+        issues = sheet.evaluate("""dialog => {
+          const errors = []
+          for (const el of [dialog, ...dialog.querySelectorAll(
+              'form, .sheet-body, .discard-options, .modal-actions')]) {
+            if (el.scrollWidth > el.clientWidth || el.scrollLeft !== 0)
+              errors.push([el.className, el.scrollWidth, el.clientWidth, el.scrollLeft])
+          }
+          const body = dialog.querySelector('.sheet-body')
+          if (!body?.clientWidth) return errors
+          const box = body.getBoundingClientRect(), style = getComputedStyle(body)
+          const left = box.left + parseFloat(style.paddingLeft)
+          const right = box.right - parseFloat(style.paddingRight)
+          for (const el of body.querySelectorAll('input, select, button, .amount-input')) {
+            const r = el.getBoundingClientRect()
+            if (r.left < left - 1 || r.right > right + 1 ||
+                (el.id === 'dose-date' && r.right < right - 1))
+              errors.push([el.id || el.className, r.left, r.right, left, right])
+          }
+          return errors
+        }""")
+        assert not issues, (page.viewport_size, issues)
+
     for width, height in [(375, 667), (440, 956), (956, 440), (874, 402), (402, 874)]:
         page.set_viewport_size(dict(width=width, height=height))
         expect(nav).to_be_visible()
@@ -53,6 +78,7 @@ def check(page, preview, disconnect):
     find("#calendar-title button").tap()
     expect(sheet).to_be_visible()
     expect(close).to_have_css("outline-style", "none")
+    check_sheet_width()
     page.go_back()
     expect(sheet).to_have_count(0)
     expect(nav.locator('[aria-current="page"]')).to_have_text("Journal")
@@ -116,6 +142,7 @@ def check(page, preview, disconnect):
     sheet.get_by_text("Open month").tap()
     reachable(year)
     reachable(find("#calendar-jump-error"))
+    check_sheet_width()
     page.get_by_label("Close dialog").tap()
     keyboard()
     expect(sheet).to_have_count(0)
@@ -200,6 +227,7 @@ def check(page, preview, disconnect):
     expect(find(".dose-presets")).to_contain_text("24 g")
     page.go_back()
     expect(sheet.get_by_text("Discard changes?",exact=True)).to_be_visible()
+    check_sheet_width()
     expect(sheet.get_by_text("Keep editing")).to_have_css("outline-style", "none")
     sheet.get_by_text("Keep editing").tap()
     expect(close).to_have_css("outline-style", "none")
@@ -211,6 +239,7 @@ def check(page, preview, disconnect):
     amount.tap()
     keyboard(390, 120)
     reachable(find("#dose-date"))
+    check_sheet_width()
     save = find(".modal-actions button[type=submit]")
     pinned = save.bounding_box()["y"]
     for value in ["3,", "3,5", "24"]:
@@ -245,6 +274,7 @@ def check(page, preview, disconnect):
     page.set_viewport_size(dict(width=874, height=402))
     amount.focus()
     keyboard(155, 24)
+    check_sheet_width()
     for control in [amount,save,page.get_by_label("Close dialog"),sheet.get_by_text("Done")]:
         reachable(control)
     amount.fill("551")
@@ -327,6 +357,7 @@ def check(page, preview, disconnect):
     reachable(add)
     add.tap()
     expect(amount).to_have_value("")
+    check_sheet_width()
     expect(amount).not_to_be_focused()
     expect(save).to_be_disabled()
     preset = sheet.get_by_role("button", name="3 g", exact=True)
@@ -344,6 +375,21 @@ def check(page, preview, disconnect):
     expect(log).to_have_text("Log 1.5 g")
     page.get_by_text("Undo", exact=True).tap()
     expect(summary).to_have_text("Logged 7.5 g today")
+    tab("Journal")
+    find('.journal button[aria-label^="Edit total"]').first.tap()
+    expect(amount).to_have_value("7.5")
+    # Stress native date padding even on engines that use border-box.
+    native_date = page.add_style_tag(content="input[type=date] { box-sizing: content-box !important }")
+    for width, height in [(390, 844), (402, 874), (430, 932), (440, 956), (956, 440), (874, 402)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        check_sheet_width()
+        reachable(find("#dose-date"))
+        reachable(save)
+        reachable(close)
+    native_date.evaluate("el => el.remove()")
+    close.tap()
+    expect(sheet).to_have_count(0)
+    page.set_viewport_size(dict(width=402, height=874))
     tab("Settings")
     expect(target).to_have_value("4.5")
     # Activating the switch with Space must keep focus through the save.
