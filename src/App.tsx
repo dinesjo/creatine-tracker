@@ -23,6 +23,7 @@ import { Modal, DismissKeyboard } from "./components/Modal";
 import { DataTools } from "./components/DataTools";
 import { mergeBackup, createBackup, downloadText } from "./storage/backup";
 import { useNavigation, type View } from "./hooks/useNavigation";
+import { useFocusRings } from "./hooks/useFocusRings";
 import { useKeyboardViewport } from "./hooks/useKeyboardViewport";
 import { ProteinPresets, useProteinPresets } from "./components/ProteinPresets";
 import { tapFeedback } from "./browser/feedback";
@@ -76,6 +77,7 @@ export default function App() {
     [tracker, now],
   );
   const { view, navigate: changeView } = useNavigation();
+  useFocusRings();
   useKeyboardViewport();
   const presets = useProteinPresets();
   const original = useRef({ date: "", amount: "" });
