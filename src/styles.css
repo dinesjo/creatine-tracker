@@ -296,11 +296,49 @@ h2 {
   transform-origin: center;
   transition: stroke-dashoffset 0.5s ease;
 }
-.daily-ring path {
-  stroke: var(--green);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.intake-undo {
+  margin: -12px 0 -12px auto;
+}
+.intake-undo button {
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--green);
+}
+.intake-undo button:hover {
+  text-decoration: underline;
+}
+.edit-intake {
+  margin: -12px -10px -12px 0;
+}
+.logged-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 34px 0;
+  gap: 16px;
+  color: var(--green);
+}
+.logged-check {
+  display: grid;
+  place-items: center;
+  background: var(--selected);
+  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  flex: none;
+}
+.logged-summary p {
+  font: 400 28px/1.1 var(--serif);
+  letter-spacing: -0.7px;
+  text-align: center;
+}
+.is-complete .custom-dose {
+  border-top: 1px solid var(--line);
+  color: var(--green);
+  font-weight: 500;
 }
 .button {
   min-height: 48px;

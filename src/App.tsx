@@ -37,6 +37,7 @@ import {
   type JournalChange,
   type JournalKind,
 } from "./domain/journal";
+import { CreatineCard } from "./components/CreatineCard";
 import { ProteinCard } from "./components/ProteinCard";
 import { JournalCalendar } from "./components/JournalCalendar";
 import { JournalList } from "./components/JournalList";
@@ -212,7 +213,10 @@ export default function App() {
     setDateChosen(date !== estimate.todayKey);
     original.current = {
       date,
-      amount: kind === "protein" ? "" : String(tracker.profile.dailyTargetG),
+      amount:
+        kind === "protein" || journalTotal(tracker, kind, date) > 0
+          ? ""
+          : String(tracker.profile.dailyTargetG),
     };
     setAmount(original.current.amount);
     setError("");
@@ -393,6 +397,8 @@ export default function App() {
   const destinationTotal = logDate
     ? journalTotal(tracker, logKind, logDate)
     : 0;
+  const additionalIntake =
+    logKind === "creatine" && !editing && destinationTotal > 0;
   const enteredGrams = decimalInput(amount);
   const preview = useMemo(() => {
     if (logKind === "protein") return null;
@@ -423,6 +429,50 @@ export default function App() {
       return null;
     }
   }, [enteredGrams, logDate, tracker, now, estimate, editing, logKind]);
+  const undoButton = undo && (
+    <button
+      type="button"
+      onClick={(event) => void undoChange(event.currentTarget)}
+      disabled={saving}
+    >
+      Undo
+    </button>
+  );
+  // The card already confirms today's total. Keep Undo next to it without
+  // covering another action, and still announce what changed.
+  const intakeUndo =
+    view === "today" &&
+    complete &&
+    message &&
+    toastTone === "success" &&
+    undo?.kind === "creatine" &&
+    undo.entries.length === 1 &&
+    undo.entries[0].dateKey === estimate.todayKey &&
+    undo.entries[0].after === estimate.todayDoseG ? (
+      <div className="intake-undo" ref={toastRef} role="status">
+        <span className="visually-hidden">{message}</span>
+        {undoButton}
+      </div>
+    ) : null;
+
+  function loggedWhen(date: string) {
+    return date === estimate.todayKey
+      ? "today"
+      : `on ${formatDateKey(date, "en-GB")}`;
+  }
+  function saveLabel() {
+    if (saving) return "Saving…";
+    if (movingEntry) return "Move daily total";
+    if (editing)
+      return preview
+        ? `Save ${number(enteredGrams)} g total`
+        : "Save daily total";
+    if (additionalIntake)
+      return preview
+        ? `Add ${number(enteredGrams)} g · ${number(destinationTotal + enteredGrams)} g total`
+        : "Add intake";
+    return "Save entry";
+  }
   return (
     <div
       className="app-shell"
@@ -695,84 +745,21 @@ export default function App() {
           <>
             <div className="today-layout">
               <div className="daily-stack">
-                <section
-                  className={`paper daily-card ${complete ? "is-complete" : ""}`}
-                  aria-labelledby="daily-title"
-                >
-                  <div className="card-top">
-                    <h2 id="daily-title">Daily creatine</h2>
-                    <span className="quiet">Monohydrate</span>
-                  </div>
-                  <div className="daily-reading">
-                    <div>
-                      <strong
-                        data-long={number(estimate.todayDoseG).length >= 3}
-                      >
-                        {number(estimate.todayDoseG)}
-                      </strong>
-                      <span> / {number(tracker.profile.dailyTargetG)} g</span>
-                      <p>
-                        {complete
-                          ? "Your routine is logged."
-                          : estimate.todayDoseG > 0
-                            ? `${number(estimate.remainingTodayG)} g left in your daily goal`
-                            : "No creatine logged yet."}
-                      </p>
-                    </div>
-                    <svg
-                      className="daily-ring"
-                      viewBox="0 0 64 64"
-                      role="img"
-                      aria-label={`${number(estimate.todayDoseG)} of ${number(tracker.profile.dailyTargetG)} grams logged`}
-                    >
-                      <circle className="ring-track" cx="32" cy="32" r="27" />
-                      <circle
-                        className="ring-fill"
-                        cx="32"
-                        cy="32"
-                        r="27"
-                        style={
-                          {
-                            "--ring-progress": Math.min(
-                              1,
-                              estimate.todayDoseG /
-                                tracker.profile.dailyTargetG,
-                            ),
-                          } as CSSProperties
-                        }
-                      />
-                      {complete && <path d="m21 32 7 7 15-16" />}
-                    </svg>
-                  </div>
-                  <button
-                    type="button"
-                    className={`button ${complete ? "secondary" : "primary"} log-primary`}
-                    disabled={saving}
-                    onClick={() => {
-                      if (complete)
-                        openEdit(estimate.todayKey, estimate.todayDoseG);
-                      else
-                        commitDose(estimate.remainingTodayG, estimate.todayKey);
-                    }}
-                  >
-                    {complete
-                      ? "Edit today’s total"
-                      : `Log ${number(estimate.remainingTodayG)} g`}
-                    <Icon name={complete ? "edit" : "arrow"} />
-                  </button>
-                  <button
-                    type="button"
-                    className="text-button custom-dose"
-                    onClick={() => openLog()}
-                  >
-                    Other amount or date
-                  </button>
-                  {error && !logDate && (
-                    <p role="alert" className="form-error">
-                      {error}
-                    </p>
-                  )}
-                </section>
+                <CreatineCard
+                  total={estimate.todayDoseG}
+                  undo={intakeUndo}
+                  goal={tracker.profile.dailyTargetG}
+                  remaining={estimate.remainingTodayG}
+                  saving={saving}
+                  error={logDate === null ? error : ""}
+                  onQuickLog={() =>
+                    void commitDose(estimate.remainingTodayG, estimate.todayKey)
+                  }
+                  onEdit={() =>
+                    openEdit(estimate.todayKey, estimate.todayDoseG)
+                  }
+                  onLog={() => openLog()}
+                />
                 {proteinEnabled && (
                   <ProteinCard
                     total={proteinToday}
@@ -1082,7 +1069,7 @@ export default function App() {
           </button>
         ))}
       </nav>
-      {message && (
+      {message && !intakeUndo && (
         <div
           ref={toastRef}
           className={`toast ${toastTone === "error" ? "is-error" : ""}`}
@@ -1100,15 +1087,7 @@ export default function App() {
             <Icon name={toastTone === "error" ? "alert" : "check"} size={18} />
           )}
           <span>{message}</span>
-          {undo && (
-            <button
-              type="button"
-              onClick={(event) => void undoChange(event.currentTarget)}
-              disabled={saving}
-            >
-              Undo
-            </button>
-          )}
+          {undoButton}
           <button
             type="button"
             className="toast-dismiss"
@@ -1125,10 +1104,12 @@ export default function App() {
             editing
               ? logKind === "protein"
                 ? "Edit protein total"
-                : "Edit daily total"
+                : "Edit creatine log"
               : logKind === "protein"
                 ? "Log protein"
-                : "Log creatine"
+                : additionalIntake
+                  ? "Add creatine"
+                  : "Log creatine"
           }
           sheet
           busy={saving}
@@ -1160,16 +1141,24 @@ export default function App() {
           >
             <div className="sheet-body">
               <p className="modal-intro">
-                {editing
-                  ? "Update this day’s total, or correct its date. Moving to a recorded date combines the totals."
-                  : logKind === "protein"
-                    ? "Record known protein content from a label or measured portion. Daily entries are added together."
-                    : "Record the grams of creatine monohydrate you took. Daily entries are added together."}
+                {movingEntry
+                  ? "Moving this record adds it to any intake already logged on the new date."
+                  : editing
+                    ? `Replace the ${number(editing.before)} g logged ${loggedWhen(editing.dateKey)}. Your goal stays the same.`
+                    : logKind === "protein"
+                      ? "Record known protein content from a label or measured portion. Daily entries are added together."
+                      : additionalIntake && logDate
+                        ? `This adds to the ${number(destinationTotal)} g logged ${loggedWhen(logDate)}.`
+                        : "Record the grams of creatine monohydrate you took."}
               </p>
               <label className="field-label" htmlFor="dose-amount">
-                {logKind === "protein"
-                  ? "Protein amount in grams"
-                  : "Amount in grams"}
+                {editing
+                  ? "New total in grams"
+                  : additionalIntake
+                    ? "Amount to add in grams"
+                    : logKind === "protein"
+                      ? "Protein amount in grams"
+                      : "Amount in grams"}
               </label>
               <div className="amount-input">
                 <input
@@ -1194,7 +1183,9 @@ export default function App() {
                   disabled={saving}
                   inputMode="decimal"
                   value={amount}
-                  placeholder={logKind === "protein" ? "0" : undefined}
+                  placeholder={
+                    logKind === "protein" || additionalIntake ? "0" : undefined
+                  }
                   onChange={(event) => {
                     setAmount(event.target.value);
                     if (errorField === "amount") {
@@ -1338,16 +1329,10 @@ export default function App() {
               <button
                 className="button primary"
                 type="submit"
-                disabled={saving}
+                disabled={saving || (additionalIntake && !amount.trim())}
               >
-                {saving
-                  ? "Saving…"
-                  : movingEntry
-                    ? "Move daily total"
-                    : editing
-                      ? "Save daily total"
-                      : "Save entry"}
-                <Icon name="check" size={18} />
+                {saveLabel()}
+                {!additionalIntake && <Icon name="check" size={18} />}
               </button>
               <p className="modal-footnote" id="dose-footnote">
                 {logKind === "protein"
