@@ -589,17 +589,6 @@
     min-height: 44px;
     margin-inline: auto;
   }
-  .settings-row .input-unit:focus-within,
-  .amount-input:focus-within {
-    border-color: var(--green);
-  }
-  .settings-row .input-unit:focus-within {
-    box-shadow: 0 0 0 2px var(--selected);
-  }
-  .settings-row .input-unit input:focus-visible,
-  .amount-input input:focus-visible {
-    outline: none;
-  }
   .settings-row :is(input, select) {
     scroll-margin-block: 12px;
   }

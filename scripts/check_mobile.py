@@ -15,12 +15,14 @@ def check(page, preview, disconnect):
     nav = find(".mobile-nav")
     log = find(".log-primary")
     sheet = find("dialog")
+    close = page.get_by_label("Close dialog")
     expect(log).to_have_text("Log 5 g")
     page.evaluate("document.fonts.ready")
 
     def tab(name):
         nav.get_by_text(name, exact=True).tap()
         expect(nav.locator('[aria-current="page"]')).to_have_text(name)
+        expect(nav.locator('[aria-current="page"]')).to_have_css("outline-style", "none")
 
     for width, height in [(375, 667), (440, 956), (956, 440), (874, 402), (402, 874)]:
         page.set_viewport_size(dict(width=width, height=height))
@@ -37,6 +39,7 @@ def check(page, preview, disconnect):
     expect(page.get_by_text("Log additional intake", exact=True)).to_be_visible()
     page.get_by_text("Undo", exact=True).tap()
     expect(log).to_have_text("Log 5 g")
+    expect(find(".toast-dismiss")).to_have_css("outline-style", "none")
     find(".toast-dismiss").tap()
 
     history_length = page.evaluate("history.length")
@@ -49,6 +52,7 @@ def check(page, preview, disconnect):
     assert page.evaluate("history.length") == history_length
     find("#calendar-title button").tap()
     expect(sheet).to_be_visible()
+    expect(close).to_have_css("outline-style", "none")
     page.go_back()
     expect(sheet).to_have_count(0)
     expect(nav.locator('[aria-current="page"]')).to_have_text("Journal")
@@ -106,6 +110,7 @@ def check(page, preview, disconnect):
     find("#calendar-title button").tap()
     year = find("#calendar-jump-year")
     year.tap()
+    expect(year).to_have_css("outline-style", "none")
     keyboard(155, 55)
     year.fill("9999")
     sheet.get_by_text("Open month").tap()
@@ -126,11 +131,13 @@ def check(page, preview, disconnect):
     reachable(bar.get_by_text("Save"))
     target.press("Enter")
     expect(find("#weight")).to_be_focused()
+    expect(find(".input-unit:has(#weight)")).to_have_css("outline-style", "none")
     bar.get_by_label("Next field").tap()
     expect(find("#muscle")).to_be_focused()
     reachable(find("#muscle"))
     bar.get_by_label("Next field").tap()
     reachable(find("#timezone"))
+    expect(find("#timezone")).to_have_css("outline-style", "none")
     bar.get_by_label("Previous field").tap()
     expect(find("#muscle")).to_be_focused()
     bar.get_by_text("Done").tap()
@@ -145,6 +152,7 @@ def check(page, preview, disconnect):
     target.fill("9")
     bar.get_by_text("Save").tap()
     expect(target).to_be_focused()
+    expect(find(".input-unit:has(#target)")).to_have_css("outline-style", "none")
     reachable(find("#profile-form-error"))
     assert find("#profile-form-error").evaluate("""e => e.getBoundingClientRect().bottom
         <= document.querySelector('#target-help').getBoundingClientRect().top""")
@@ -154,6 +162,7 @@ def check(page, preview, disconnect):
     expect(target).to_have_value("4.5")
     find(".toast-dismiss").tap()
     page.get_by_role("switch").tap()
+    expect(find(".toggle-shape")).to_have_css("outline-style", "none")
     expect(find("#protein-goal")).to_be_visible()
     find(".toast-dismiss").tap()
     page.set_viewport_size(dict(width=874, height=402))
@@ -177,12 +186,23 @@ def check(page, preview, disconnect):
     page.get_by_label("Log protein", exact=True).tap()
     amount = find("#dose-amount")
     expect(amount).not_to_be_focused()
-    amount.fill("24")
+    # WebKit can mark the automatically focused Close button :focus-visible
+    # even after a tap. Keyboard navigation must still work on the same phone.
+    expect(close).to_have_css("outline-style", "none")
+    page.keyboard.press("Tab")
+    expect(amount).to_be_focused()
+    expect(find(".amount-input")).to_have_css("outline-style", "solid")
+    amount.tap()
+    page.keyboard.type("24")
+    expect(amount).to_have_css("outline-style", "none")
+    expect(find(".amount-input")).to_have_css("outline-style", "none")
     find(".pin-amount button").tap()
     expect(find(".dose-presets")).to_contain_text("24 g")
     page.go_back()
     expect(sheet.get_by_text("Discard changes?",exact=True)).to_be_visible()
+    expect(sheet.get_by_text("Keep editing")).to_have_css("outline-style", "none")
     sheet.get_by_text("Keep editing").tap()
+    expect(close).to_have_css("outline-style", "none")
     page.keyboard.press("Escape")
     sheet.get_by_text("Keep editing").tap()
     expect(amount).to_have_value("24")
@@ -317,6 +337,7 @@ def check(page, preview, disconnect):
     edit.tap()
     expect(amount).to_have_value("7.5")
     expect(amount).not_to_be_focused()
+    expect(close).to_have_css("outline-style", "none")
     preset.tap()
     expect(save).to_have_text("Save 3 g total")
     save.tap()
@@ -325,6 +346,12 @@ def check(page, preview, disconnect):
     expect(summary).to_have_text("Logged 7.5 g today")
     tab("Settings")
     expect(target).to_have_value("4.5")
+    # Activating the switch with Space must keep focus through the save.
+    switch = page.get_by_role("switch")
+    switch.press("Space")
+    expect(switch).not_to_be_checked()
+    expect(switch).to_be_focused()
+    expect(find(".toggle-shape")).to_have_css("outline-style", "solid")
 
 
 def check_webkit(page):

@@ -97,8 +97,10 @@ export function ProteinSettings({
           role="switch"
           aria-label="Enable protein tracking"
           checked={enabled}
-          disabled={saving}
+          aria-disabled={saving}
           onChange={async (event) => {
+            // Keep keyboard focus on the switch through the async save.
+            if (saving) return;
             const nextEnabled = event.target.checked;
             try {
               await onToggle(nextEnabled);

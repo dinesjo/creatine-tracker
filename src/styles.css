@@ -98,13 +98,19 @@ button:disabled {
   cursor: default;
   opacity: 0.5;
 }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-summary:focus-visible {
-  outline: 3px solid var(--accent);
+/* Preserve focus and the caret during taps and clicks, including when a
+   dialog or validation handler moves focus to a different control. */
+:root[data-pointer] {
+  --focus-ring: none;
+}
+:focus,
+.preference-toggle input:focus + .toggle-shape,
+:is(.amount-input, .input-unit):focus-within {
+  outline: var(--focus-ring, 3px solid var(--accent));
   outline-offset: 4px;
+}
+:is(.amount-input, .input-unit) input:focus {
+  outline: none;
 }
 a {
   color: var(--green);
@@ -2155,10 +2161,6 @@ h2 {
 .preference-toggle input:checked + .toggle-shape::after {
   transform: translateX(18px);
 }
-.preference-toggle input:focus-visible + .toggle-shape {
-  outline: 3px solid var(--accent);
-  outline-offset: 4px;
-}
 .journal-tabs {
   display: inline-flex;
   background: var(--selected-soft);
@@ -2575,7 +2577,14 @@ input::placeholder {
   scroll-margin-bottom: 120px;
 }
 
-.amount-input:has(input[aria-invalid="true"]),
+/* Mark the active field with its existing edge, without another halo. */
+:is(.amount-input, .input-unit):focus-within,
+.date-input:focus,
+.timezone-row > input:focus {
+  border-color: var(--green);
+}
+:is(.amount-input, .input-unit):has(input[aria-invalid="true"]),
+.timezone-row > input[aria-invalid="true"],
 .date-input[aria-invalid="true"] {
   border-color: var(--error);
 }
@@ -2634,6 +2643,9 @@ input::placeholder {
   color: var(--ink);
   background: var(--soft);
   font-size: 14px;
+}
+.calendar-jump-fields :focus {
+  border-color: var(--green);
 }
 .calendar-jump-fields [aria-invalid="true"] {
   border-color: var(--error);
